@@ -61,13 +61,3 @@ scoreboard:
 
 tablist:
   enabled: true
-  header:
-    - ""
-    - "&0&lDEV ABDULRAHMAN"
-    - "&7Welcome to Survival SMP"
-    - ""
-  footer:
-    - ""
-    - "&bOnline: &f%online% &8| &bPing: &f%ping%ms &8| &bRAM: &f%ram%"
-    - "&bRank: %rank% &8| &bTeam: &f%team%"
-    - ""

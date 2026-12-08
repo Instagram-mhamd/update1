@@ -1,0 +1,245 @@
+categories:
+  blocks:
+    name: "&bالبلوكات والبناء"
+    icon: "GRASS_BLOCK"
+    slot: 11
+    items:
+      grass_block:
+        material: "GRASS_BLOCK"
+        name: "&aعشب"
+        buy-price: 15.0
+        sell-price: 3.0
+      stone:
+        material: "STONE"
+        name: "&7حجر"
+        buy-price: 12.0
+        sell-price: 2.0
+      oak_log:
+        material: "OAK_LOG"
+        name: "&6خشب البلوط"
+        buy-price: 20.0
+        sell-price: 5.0
+      glass:
+        material: "GLASS"
+        name: "&bزجاج"
+        buy-price: 18.0
+        sell-price: 3.0
+      obsidian:
+        material: "OBSIDIAN"
+        name: "&5أوبسيديان"
+        buy-price: 250.0
+        sell-price: 50.0
+      quartz_block:
+        material: "QUARTZ_BLOCK"
+        name: "&fبلوك كوارتز"
+        buy-price: 60.0
+        sell-price: 15.0
+      sea_lantern:
+        material: "SEA_LANTERN"
+        name: "&bفانوس البحر"
+        buy-price: 140.0
+        sell-price: 30.0
+
+  ores:
+    name: "&3المعادن والأحجار الكريمة"
+    icon: "DIAMOND"
+    slot: 13
+    items:
+      coal:
+        material: "COAL"
+        name: "&8فحم"
+        buy-price: 25.0
+        sell-price: 6.0
+      iron_ingot:
+        material: "IRON_INGOT"
+        name: "&fحديد"
+        buy-price: 80.0
+        sell-price: 20.0
+      gold_ingot:
+        material: "GOLD_INGOT"
+        name: "&6ذهب"
+        buy-price: 150.0
+        sell-price: 35.0
+      redstone:
+        material: "REDSTONE"
+        name: "&cريدستون"
+        buy-price: 40.0
+        sell-price: 10.0
+      lapis_lazuli:
+        material: "LAPIS_LAZULI"
+        name: "&9لابس"
+        buy-price: 45.0
+        sell-price: 10.0
+      emerald:
+        material: "EMERALD"
+        name: "&aإيميرالد"
+        buy-price: 400.0
+        sell-price: 100.0
+      diamond:
+        material: "DIAMOND"
+        name: "&bألماس"
+        buy-price: 650.0
+        sell-price: 180.0
+      netherite_ingot:
+        material: "NETHERITE_INGOT"
+        name: "&4نيذرايت"
+        buy-price: 3500.0
+        sell-price: 900.0
+
+  farming:
+    name: "&aالزراعة والطعام"
+    icon: "WHEAT"
+    slot: 15
+    items:
+      wheat:
+        material: "WHEAT"
+        name: "&eقمح"
+        buy-price: 20.0
+        sell-price: 5.0
+      carrot:
+        material: "CARROT"
+        name: "&6جزر"
+        buy-price: 18.0
+        sell-price: 4.5
+      potato:
+        material: "POTATO"
+        name: "&eبطاطس"
+        buy-price: 18.0
+        sell-price: 4.5
+      melon_slice:
+        material: "MELON_SLICE"
+        name: "&aبطيخ"
+        buy-price: 15.0
+        sell-price: 4.0
+      sugar_cane:
+        material: "SUGAR_CANE"
+        name: "&aقصب السكر"
+        buy-price: 25.0
+        sell-price: 6.0
+      cooked_beef:
+        material: "COOKED_BEEF"
+        name: "&cستيك مشوي"
+        buy-price: 40.0
+        sell-price: 8.0
+      golden_apple:
+        material: "GOLDEN_APPLE"
+        name: "&6تفاحة ذهبية"
+        buy-price: 1200.0
+        sell-price: 250.0
+
+  drops:
+    name: "&9غنائم الوحوش (Mob Drops)"
+    icon: "BLAZE_ROD"
+    slot: 21
+    items:
+      rotten_flesh:
+        material: "ROTTEN_FLESH"
+        name: "&cلحم فاسد"
+        buy-price: 15.0
+        sell-price: 4.0
+      bone:
+        material: "BONE"
+        name: "&fعظم"
+        buy-price: 25.0
+        sell-price: 6.5
+      string:
+        material: "STRING"
+        name: "&fخيط"
+        buy-price: 22.0
+        sell-price: 5.5
+      gunpowder:
+        material: "GUNPOWDER"
+        name: "&7بارود"
+        buy-price: 55.0
+        sell-price: 14.0
+      ender_pearl:
+        material: "ENDER_PEARL"
+        name: "&3لؤلؤة الإندر"
+        buy-price: 180.0
+        sell-price: 45.0
+      blaze_rod:
+        material: "BLAZE_ROD"
+        name: "&6عصا البليز"
+        buy-price: 220.0
+        sell-price: 60.0
+      slime_ball:
+        material: "SLIME_BALL"
+        name: "&aكرة سلايم"
+        buy-price: 75.0
+        sell-price: 18.0
+      magma_cream:
+        material: "MAGMA_CREAM"
+        name: "&6كريمة الماغما"
+        buy-price: 90.0
+        sell-price: 22.0
+      leather:
+        material: "LEATHER"
+        name: "&6جلد"
+        buy-price: 35.0
+        sell-price: 9.0
+      feather:
+        material: "FEATHER"
+        name: "&fريشة"
+        buy-price: 20.0
+        sell-price: 5.0
+
+  gear:
+    name: "&1الأدوات والسبونرات"
+    icon: "SPAWNER"
+    slot: 23
+    items:
+      experience_bottle:
+        material: "EXPERIENCE_BOTTLE"
+        name: "&aزجاجة خبرة"
+        buy-price: 120.0
+        sell-price: 25.0
+      totem_of_undying:
+        material: "TOTEM_OF_UNDYING"
+        name: "&eتوتيم الخلود"
+        buy-price: 8500.0
+        sell-price: 1500.0
+      elytra:
+        material: "ELYTRA"
+        name: "&dأجنحة إليترا"
+        buy-price: 25000.0
+        sell-price: 4000.0
+      enchanting_table:
+        material: "ENCHANTING_TABLE"
+        name: "&5طاولة التطوير"
+        buy-price: 1500.0
+        sell-price: 300.0
+      beacon:
+        material: "BEACON"
+        name: "&bمنارة (Beacon)"
+        buy-price: 35000.0
+        sell-price: 5000.0
+      spawner_iron_golem:
+        material: "SPAWNER"
+        spawner-type: "IRON_GOLEM"
+        name: "&bIron Golem Spawner"
+        buy-price: 75000.0
+        sell-price: 0.0
+      spawner_blaze:
+        material: "SPAWNER"
+        spawner-type: "BLAZE"
+        name: "&6Blaze Spawner"
+        buy-price: 45000.0
+        sell-price: 0.0
+      spawner_zombie:
+        material: "SPAWNER"
+        spawner-type: "ZOMBIE"
+        name: "&aZombie Spawner"
+        buy-price: 18000.0
+        sell-price: 0.0
+      spawner_skeleton:
+        material: "SPAWNER"
+        spawner-type: "SKELETON"
+        name: "&fSkeleton Spawner"
+        buy-price: 22000.0
+        sell-price: 0.0
+      spawner_creeper:
+        material: "SPAWNER"
+        spawner-type: "CREEPER"
+        name: "&2Creeper Spawner"
+        buy-price: 35000.0
+        sell-price: 0.0

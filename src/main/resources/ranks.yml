@@ -1,0 +1,57 @@
+default-rank: "Member"
+
+ranks:
+  Member:
+    weight: 1
+    display-name: "&7Member"
+    pill-prefix: "&7▌&8&l MEMBER &7▐ "
+    tab-color: "&7"
+    homes-limit: 2
+    trade-slots: 3
+    upgrade-cost: 0.0
+    permission: ""
+    material: "IRON_INGOT"
+
+  VIP:
+    weight: 2
+    display-name: "&bVIP"
+    pill-prefix: "&b▌&3&l VIP &b▐ "
+    tab-color: "&b"
+    homes-limit: 4
+    trade-slots: 6
+    upgrade-cost: 50000.0
+    permission: "ultimatesmp.rank.vip"
+    material: "DIAMOND"
+
+  MVP:
+    weight: 3
+    display-name: "&9MVP"
+    pill-prefix: "&9▌&1&l MVP &9▐ "
+    tab-color: "&9"
+    homes-limit: 6
+    trade-slots: 9
+    upgrade-cost: 250000.0
+    permission: "ultimatesmp.rank.mvp"
+    material: "EMERALD"
+
+  Admin:
+    weight: 4
+    display-name: "&cAdmin"
+    pill-prefix: "&c▌&4&l ADMIN &c▐ "
+    tab-color: "&c"
+    homes-limit: 10
+    trade-slots: 12
+    upgrade-cost: -1.0
+    permission: "ultimatesmp.rank.admin"
+    material: "REDSTONE_BLOCK"
+
+  Owner:
+    weight: 5
+    display-name: "&0Owner"
+    pill-prefix: "&8▌&0&l OWNER &8▐ "
+    tab-color: "&0"
+    homes-limit: 20
+    trade-slots: 12
+    upgrade-cost: -1.0
+    permission: "ultimatesmp.rank.owner"
+    material: "NETHER_STAR"

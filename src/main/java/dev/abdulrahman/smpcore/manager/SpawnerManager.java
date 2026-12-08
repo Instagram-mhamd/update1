@@ -344,7 +344,7 @@ public final class SpawnerManager implements Listener {
         return stack != null ? Math.max(1, stack) : 1;
     }
 
-    private String formatMobName(EntityType type) {
+    public String formatMobName(EntityType type) {
         String[] parts = type.name().toLowerCase(Locale.ROOT).split("_");
         StringBuilder sb = new StringBuilder();
         for (String p : parts) {

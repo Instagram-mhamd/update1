@@ -43,7 +43,7 @@
 
         <dependency>
             <groupId>com.github.MilkBowl</groupId>
-            <artifactId>VaultAPI</artifactId>
+            <artifactId>VaultAPI</groupId>
             <version>1.7.1</version>
             <scope>provided</scope>
             <exclusions>
@@ -56,7 +56,7 @@
 
         <dependency>
             <groupId>me.clip</groupId>
-            <artifactId>placeholderapi</artifactId>
+            <artifactId>placeholderapi</groupId>
             <version>2.11.6</version>
             <scope>provided</scope>
         </dependency>

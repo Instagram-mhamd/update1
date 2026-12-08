@@ -14,6 +14,8 @@ import org.bukkit.command.PluginCommand;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.io.File;
+
 public final class SMPCorePlugin extends JavaPlugin {
 
     private RankManager rankManager;
@@ -128,7 +130,7 @@ public final class SMPCorePlugin extends JavaPlugin {
     }
 
     private void saveResourceIfMissing(String name) {
-        if (!new java.io.File(getDataFolder(), name).exists()) {
+        if (!new File(getDataFolder(), name).exists()) {
             saveResource(name, false);
         }
     }

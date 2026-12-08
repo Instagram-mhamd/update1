@@ -8,13 +8,10 @@ import org.bukkit.entity.Item;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scheduler.BukkitTask;
 
+import java.util.Collections;
 import java.util.Locale;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 public final class ClearLagManager {
-
-    private static final Pattern DURATION_PATTERN = Pattern.compile("^(\\d+)([smh]?)$");
 
     private final SMPCorePlugin plugin;
     private BukkitTask task;
@@ -37,45 +34,9 @@ public final class ClearLagManager {
         return secondsRemaining;
     }
 
-    public void setEnabledAndSave(boolean enabled) {
-        plugin.getConfig().set("clearlag.enabled", enabled);
-        plugin.saveConfig();
-        restart();
-    }
-
-    public int parseDurationSeconds(String raw) {
-        if (raw == null) return -1;
-        Matcher m = DURATION_PATTERN.matcher(raw.trim().toLowerCase(Locale.ROOT));
-        if (!m.matches()) return -1;
-        long val = Long.parseLong(m.group(1));
-        if (val <= 0) return -1;
-        String unit = m.group(2);
-        long seconds = switch (unit) {
-            case "h" -> val * 3600L;
-            case "m" -> val * 60L;
-            default -> val;
-        };
-        if (seconds < 5 || seconds > 86400L * 7L) return -1;
-        return (int) seconds;
-    }
-
-    public void setCustomIntervalAndRestart(int seconds) {
-        plugin.getConfig().set("clearlag.enabled", true);
-        plugin.getConfig().set("clearlag.interval-seconds", seconds);
-        plugin.saveConfig();
-        restart();
-    }
-
-    public void restart() {
-        shutdown();
-        start();
-    }
-
     public void start() {
-        if (!isEnabled()) {
-            secondsRemaining = getIntervalSeconds();
-            return;
-        }
+        shutdown();
+        if (!isEnabled()) return;
         int interval = getIntervalSeconds();
         secondsRemaining = interval;
 
@@ -90,6 +51,69 @@ public final class ClearLagManager {
                 secondsRemaining--;
             }
         }.runTaskTimer(plugin, 20L, 20L);
+    }
+
+    public void restart() {
+        start();
+    }
+
+    public void setEnabledAndSave(boolean enabled) {
+        plugin.getConfig().set("clearlag.enabled", enabled);
+        plugin.getConfig().set("clearlag.warn-at-seconds", Collections.emptyList());
+        plugin.saveConfig();
+        restart();
+    }
+
+    public void setCustomIntervalAndRestart(int seconds) {
+        int safe = Math.max(5, seconds);
+        plugin.getConfig().set("clearlag.enabled", true);
+        plugin.getConfig().set("clearlag.interval-seconds", safe);
+        plugin.getConfig().set("clearlag.warn-at-seconds", Collections.emptyList());
+        plugin.saveConfig();
+        restart();
+    }
+
+    /**
+     * Parses duration tokens such as "60s", "15m", "1h" into seconds.
+     * Returns -1 if invalid or below 5 seconds.
+     */
+    public static int parseDurationSeconds(String raw) {
+        if (raw == null) return -1;
+        String clean = raw.trim().toLowerCase(Locale.ROOT);
+        if (clean.isEmpty()) return -1;
+
+        long multiplier = 1L;
+        if (clean.endsWith("s")) {
+            clean = clean.substring(0, clean.length() - 1).trim();
+            multiplier = 1L;
+        } else if (clean.endsWith("m")) {
+            clean = clean.substring(0, clean.length() - 1).trim();
+            multiplier = 60L;
+        } else if (clean.endsWith("h")) {
+            clean = clean.substring(0, clean.length() - 1).trim();
+            multiplier = 3600L;
+        }
+
+        try {
+            long val = Long.parseLong(clean);
+            long total = val * multiplier;
+            if (total < 5L || total > Integer.MAX_VALUE) {
+                return -1;
+            }
+            return (int) total;
+        } catch (NumberFormatException ex) {
+            return -1;
+        }
+    }
+
+    public static String formatDuration(int seconds) {
+        if (seconds >= 3600 && seconds % 3600 == 0) {
+            return (seconds / 3600) + "h";
+        }
+        if (seconds >= 60 && seconds % 60 == 0) {
+            return (seconds / 60) + "m";
+        }
+        return seconds + "s";
     }
 
     public int clearGroundItems() {

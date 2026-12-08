@@ -8,14 +8,16 @@ import dev.abdulrahman.smpcore.util.ItemBuilder;
 import dev.abdulrahman.smpcore.util.NumberUtil;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.Registry;
 import org.bukkit.Sound;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockState;
 import org.bukkit.block.Chest;
+import org.bukkit.block.Container;
 import org.bukkit.block.ShulkerBox;
 import org.bukkit.command.Command;
-import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
-import org.bukkit.command.TabCompleter;
+import org.bukkit.command.TabExecutor;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -30,166 +32,190 @@ import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Collections;
 import java.util.List;
 
-public final class SellFixTool implements CommandExecutor, TabCompleter, Listener {
+public final class SellFixTool implements TabExecutor, Listener {
 
     private final SMPCorePlugin plugin;
-    private final NamespacedKey toolKey;
+    private final NamespacedKey axeKey;
 
     public SellFixTool(SMPCorePlugin plugin) {
         this.plugin = plugin;
-        this.toolKey = new NamespacedKey(plugin, "sellfix_axe");
+        this.axeKey = new NamespacedKey(plugin, "sellfix_axe");
     }
 
-    @Override
-    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        if (!(sender instanceof Player player) || !plugin.isOwnerOrOp(player)) {
-            sender.sendMessage(ColorUtil.component("&cUnknown command. Type \"/help\" for help."));
-            return true;
-        }
-        ItemStack axe = createTool();
-        player.getInventory().addItem(axe);
-        player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.9f, 1.3f);
-        player.sendActionBar(ColorUtil.component("&6تم إعطاؤك أداة &eSellFix Multi-Tool"));
-        return true;
-    }
-
-    @Override
-    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        return Collections.emptyList();
-    }
-
-    private ItemStack createTool() {
+    public ItemStack createSellFixAxe() {
         ItemStack axe = new ItemBuilder(Material.GOLDEN_AXE)
-                .name("&6&lSellFix Multi-Tool")
+                .name("&6&lSellFix Axe &8(&cOP&8)")
                 .lore(
-                        "&7كليك على Shulker Box / Chest: بيع كامل المحتويات",
-                        "&7كليك على لاعب: فتح قائمة المكافأة (Bounty)"
+                        "&7أداة خاصة بالأونر والـ OP فقط",
+                        "&e• كليك على Shulker Box / Chest: &aبيع كل المحتويات فوراً",
+                        "&e• كليك يمين على لاعب: &cفتح قائمة المكافأة السريعة"
                 )
                 .build();
         ItemMeta meta = axe.getItemMeta();
         if (meta != null) {
-            meta.addEnchant(Enchantment.UNBREAKING, 1, true);
-            meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
-            meta.getPersistentDataContainer().set(toolKey, PersistentDataType.BYTE, (byte) 1);
+            Enchantment unbreaking = Registry.ENCHANTMENT.get(NamespacedKey.minecraft("unbreaking"));
+            if (unbreaking != null) {
+                meta.addEnchant(unbreaking, 10, true);
+            }
+            meta.addItemFlags(ItemFlag.HIDE_ENCHANTS, ItemFlag.HIDE_ATTRIBUTES);
+            meta.getPersistentDataContainer().set(axeKey, PersistentDataType.BYTE, (byte) 1);
             axe.setItemMeta(meta);
         }
         return axe;
     }
 
-    private boolean isSellFixTool(ItemStack item) {
-        if (item == null || item.getType() != Material.GOLDEN_AXE || !item.hasItemMeta()) return false;
-        return item.getItemMeta().getPersistentDataContainer().has(toolKey, PersistentDataType.BYTE);
+    public boolean isSellFixAxe(ItemStack item) {
+        if (item == null || item.getType() != Material.GOLDEN_AXE || !item.hasItemMeta()) {
+            return false;
+        }
+        return item.getItemMeta().getPersistentDataContainer().has(axeKey, PersistentDataType.BYTE);
     }
 
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-    public void onBlockInteract(PlayerInteractEvent event) {
+    @Override
+    public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command,
+                             @NotNull String label, @NotNull String[] args) {
+        if (!(sender instanceof Player player) || !plugin.isOwnerOrOp(player)) {
+            sender.sendMessage(ColorUtil.component(ColorUtil.PREFIX + "&cليست لديك صلاحية استخدام هذا الأمر."));
+            return true;
+        }
+        var leftovers = player.getInventory().addItem(createSellFixAxe());
+        for (ItemStack drop : leftovers.values()) {
+            player.getWorld().dropItemNaturally(player.getLocation(), drop);
+        }
+        player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.9f, 1.3f);
+        player.sendActionBar(ColorUtil.component("&a✔ تم تسليمك أداة SellFix Axe بنجاح."));
+        return true;
+    }
+
+    @Override
+    public @Nullable List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command,
+                                                @NotNull String alias, @NotNull String[] args) {
+        return Collections.emptyList();
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onContainerClick(PlayerInteractEvent event) {
         if (event.getHand() != EquipmentSlot.HAND) return;
-        if (event.getAction() != Action.RIGHT_CLICK_BLOCK && event.getAction() != Action.LEFT_CLICK_BLOCK) return;
+        Action action = event.getAction();
+        if (action != Action.LEFT_CLICK_BLOCK && action != Action.RIGHT_CLICK_BLOCK) return;
 
         Player player = event.getPlayer();
-        if (!plugin.isOwnerOrOp(player)) return;
-        if (!isSellFixTool(player.getInventory().getItemInMainHand())) return;
+        ItemStack hand = player.getInventory().getItemInMainHand();
+        if (!isSellFixAxe(hand)) return;
 
         Block block = event.getClickedBlock();
         if (block == null) return;
-
-        Inventory containerInv = null;
-        if (block.getState() instanceof ShulkerBox shulker) {
-            containerInv = shulker.getInventory();
-        } else if (block.getState() instanceof Chest chest) {
-            containerInv = chest.getInventory();
-        }
-        if (containerInv == null) return;
+        BlockState state = block.getState();
+        if (!(state instanceof ShulkerBox || state instanceof Chest)) return;
 
         event.setCancelled(true);
+        if (!plugin.isOwnerOrOp(player)) {
+            return;
+        }
+
+        Container container = (Container) state;
+        Inventory inv = container.getInventory();
         double totalEarned = 0.0;
         int soldCount = 0;
 
-        for (int i = 0; i < containerInv.getSize(); i++) {
-            ItemStack item = containerInv.getItem(i);
+        for (int i = 0; i < inv.getSize(); i++) {
+            ItemStack item = inv.getItem(i);
             if (item == null || item.getType().isAir()) continue;
-            double price = plugin.getShopManager().getSellPrice(item.getType());
-            if (price > 0) {
-                totalEarned += price * item.getAmount();
+            double value = plugin.getShopManager().getSellValue(item);
+            if (value > 0) {
+                totalEarned += value;
                 soldCount += item.getAmount();
-                containerInv.setItem(i, null);
+                inv.setItem(i, null);
             }
         }
 
-        if (soldCount == 0) {
-            player.sendActionBar(ColorUtil.component("&7لا توجد أغراض قابلة للبيع داخل الصندوق."));
+        if (soldCount <= 0) {
+            player.sendActionBar(ColorUtil.component("&7لا توجد أغراض قابلة للبيع داخل هذا الصندوق."));
+            player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.7f, 1.0f);
             return;
         }
 
         plugin.getEconomyManager().deposit(player.getUniqueId(), totalEarned);
+        plugin.getEconomyManager().save();
         player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.9f, 1.3f);
-        player.sendActionBar(ColorUtil.component("&aتم بيع &e" + soldCount + " &aغرضاً مقابل &e" + NumberUtil.formatMoney(totalEarned)));
+        player.sendActionBar(ColorUtil.component("&a✔ تم بيع &e" + soldCount + " &aغرضاً من الصندوق مقابل &e"
+                + NumberUtil.formatMoney(totalEarned)));
     }
 
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-    public void onPlayerInteract(PlayerInteractEntityEvent event) {
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onPlayerRightClick(PlayerInteractEntityEvent event) {
         if (event.getHand() != EquipmentSlot.HAND) return;
         if (!(event.getRightClicked() instanceof Player target)) return;
 
         Player player = event.getPlayer();
-        if (!plugin.isOwnerOrOp(player)) return;
-        if (!isSellFixTool(player.getInventory().getItemInMainHand())) return;
+        ItemStack hand = player.getInventory().getItemInMainHand();
+        if (!isSellFixAxe(hand)) return;
 
         event.setCancelled(true);
+        if (!plugin.isOwnerOrOp(player)) return;
+
         openQuickBountyGui(player, target);
     }
 
-    private void openQuickBountyGui(Player player, Player target) {
+    private void openQuickBountyGui(Player placer, Player target) {
         GuiManager.CustomGuiHolder holder = new GuiManager.CustomGuiHolder();
-        Inventory inv = plugin.getGuiManager().createGui(27, MenuTheme.guiTitle("&cمكافأة &7| &b" + target.getName()), holder);
+        Inventory inv = plugin.getGuiManager().createGui(36, MenuTheme.guiTitle("&cمكافأة سريعة &7| &b" + target.getName()), holder);
 
+        double currentBounty = plugin.getBountyManager().getBounty(target.getUniqueId());
         inv.setItem(4, new ItemBuilder(Material.PLAYER_HEAD)
                 .skullOwner(target)
-                .name("&c&lوضع مكافأة على " + target.getName())
-                .lore("&7اختر مبلغ المكافأة")
+                .name("&b&l" + target.getName())
+                .lore("&7المكافأة الحالية: &e" + NumberUtil.formatMoney(currentBounty))
                 .build());
 
-        double[] presets = {1000.0, 5000.0, 10000.0, 50000.0};
-        int[] slots = {10, 11, 12, 13};
-        for (int i = 0; i < presets.length; i++) {
-            double amt = presets[i];
+        double[] amounts = {1000.0, 5000.0, 10000.0, 50000.0};
+        String[] labels = {"$1,000", "$5,000", "$10,000", "$50,000"};
+        int[] slots = {11, 12, 14, 15};
+
+        for (int i = 0; i < amounts.length; i++) {
+            double amt = amounts[i];
+            String label = labels[i];
             inv.setItem(slots[i], new ItemBuilder(Material.GOLD_INGOT)
-                    .name("&e&l" + NumberUtil.formatMoney(amt))
-                    .lore("&7اضغط لوضع المكافأة فوراً")
+                    .name("&e&lوضع مكافأة " + label)
+                    .lore("&7اضغط لوضع مكافأة على &b" + target.getName())
                     .build());
             holder.getClickHandlers().put(slots[i], e -> {
-                plugin.getBountyManager().placeBounty(player, target, amt);
-                player.closeInventory();
+                if (plugin.getBountyManager().placeBounty(placer, target, amt)) {
+                    openQuickBountyGui(placer, target);
+                }
             });
         }
 
-        inv.setItem(15, new ItemBuilder(Material.ANVIL)
-                .name("&b&lمبلغ مخصص (Anvil)")
-                .lore("&7اكتب أي مبلغ مثل 25k أو 1m")
+        inv.setItem(22, new ItemBuilder(Material.ANVIL)
+                .name("&c&lتحديد مبلغ مخصص (Anvil)")
+                .lore("&7اضغط لإدخال مبلغ مخصص (يدعم 10k, 50k, 1m)")
+                .glow(true)
                 .build());
-        holder.getClickHandlers().put(15, e -> plugin.getAnvilPromptManager().openPrompt(
-                player,
-                "&cمبلغ المكافأة",
+        holder.getClickHandlers().put(22, e -> plugin.getAnvilPromptManager().openPrompt(
+                placer,
+                "&cمكافأة على " + target.getName(),
                 "",
-                "مثال: 25k",
+                "أدخل المبلغ (مثال: 25k)",
                 raw -> {
                     double amt = NumberUtil.parseAmount(raw);
-                    if (!Double.isNaN(amt) && amt > 0) {
-                        plugin.getBountyManager().placeBounty(player, target, amt);
+                    if (Double.isNaN(amt) || amt <= 0) {
+                        placer.sendMessage(ColorUtil.component(ColorUtil.PREFIX + "&cمبلغ غير صالح: &f" + raw));
                     } else {
-                        player.sendActionBar(ColorUtil.component("&cمبلغ غير صالح."));
+                        plugin.getBountyManager().placeBounty(placer, target, amt);
                     }
-                    player.closeInventory();
+                    openQuickBountyGui(placer, target);
                 },
-                () -> openQuickBountyGui(player, target)
+                () -> openQuickBountyGui(placer, target)
         ));
 
         MenuTheme.fillEmptyWithGradient(inv);
-        MenuTheme.addNavigationBar(inv, player, plugin.getGuiManager(), holder.getClickHandlers(), true);
-        plugin.getGuiManager().open(player, inv, () -> openQuickBountyGui(player, target), true);
+        MenuTheme.addNavigationBar(inv, placer, plugin.getGuiManager(), holder.getClickHandlers(), false);
+        plugin.getGuiManager().open(placer, inv, () -> openQuickBountyGui(placer, target), false);
     }
 }

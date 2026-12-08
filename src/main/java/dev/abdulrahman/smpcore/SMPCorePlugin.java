@@ -9,12 +9,10 @@ import dev.abdulrahman.smpcore.hook.VaultEconomyHook;
 import dev.abdulrahman.smpcore.listener.PlayerCoreListener;
 import dev.abdulrahman.smpcore.manager.*;
 import org.bukkit.Bukkit;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
-import org.bukkit.command.PluginCommand;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
-
-import java.io.File;
 
 public final class SMPCorePlugin extends JavaPlugin {
 
@@ -64,11 +62,10 @@ public final class SMPCorePlugin extends JavaPlugin {
         pm.registerEvents(guiManager, this);
         pm.registerEvents(anvilPromptManager, this);
         pm.registerEvents(new PlayerCoreListener(this), this);
-        pm.registerEvents(spawnerManager, this);
 
         SellFixTool sellFixTool = new SellFixTool(this);
         pm.registerEvents(sellFixTool, this);
-        PluginCommand sellFixCmd = getCommand("sellfix");
+        var sellFixCmd = getCommand("sellfix");
         if (sellFixCmd != null) {
             sellFixCmd.setExecutor(sellFixTool);
             sellFixCmd.setTabCompleter(sellFixTool);
@@ -112,25 +109,52 @@ public final class SMPCorePlugin extends JavaPlugin {
         }
     }
 
-    public int getHierarchyLevel(Player player) {
-        if (player.isOp()) return 3;
-        String rankId = rankManager.getRank(player.getUniqueId()).getId();
-        if (rankId.equalsIgnoreCase("Owner")) return 3;
-        if (rankId.equalsIgnoreCase("Admin") || player.hasPermission("ultimatesmp.admin.core")) return 2;
-        return 1;
-    }
-
     public boolean isOwnerOrOp(CommandSender sender) {
-        if (!(sender instanceof Player player)) return true;
-        return getHierarchyLevel(player) >= 3;
+        if (!(sender instanceof Player player)) {
+            return true;
+        }
+        if (player.isOp()) {
+            return true;
+        }
+        String rankId = rankManager.getRank(player.getUniqueId()).getId();
+        return rankId.equalsIgnoreCase("Owner");
     }
 
     public boolean isAdminOrOwner(Player player) {
-        return getHierarchyLevel(player) >= 2;
+        if (isOwnerOrOp(player)) {
+            return true;
+        }
+        if (player.hasPermission("ultimatesmp.admin.core")) {
+            return true;
+        }
+        String rankId = rankManager.getRank(player.getUniqueId()).getId();
+        return rankId.equalsIgnoreCase("Admin") || rankId.equalsIgnoreCase("Owner");
+    }
+
+    /**
+     * Strict staff hierarchy: 3 = Owner / OP, 2 = Admin, 1 = Normal Player.
+     */
+    public int getHierarchyLevel(Player player) {
+        if (player == null) return 1;
+        if (isOwnerOrOp(player)) return 3;
+        if (isAdminOrOwner(player)) return 2;
+        return 1;
+    }
+
+    public int getHierarchyLevel(OfflinePlayer player) {
+        if (player == null) return 1;
+        if (player.isOnline() && player.getPlayer() != null) {
+            return getHierarchyLevel(player.getPlayer());
+        }
+        if (player.isOp()) return 3;
+        String rankId = rankManager.getRank(player.getUniqueId()).getId();
+        if (rankId.equalsIgnoreCase("Owner")) return 3;
+        if (rankId.equalsIgnoreCase("Admin")) return 2;
+        return 1;
     }
 
     private void saveResourceIfMissing(String name) {
-        if (!new File(getDataFolder(), name).exists()) {
+        if (!new java.io.File(getDataFolder(), name).exists()) {
             saveResource(name, false);
         }
     }

@@ -1,3 +1,7 @@
+# ========================================================
+# Pill Ranks Configuration (No Resource Pack Required)
+# ========================================================
+
 default-rank: "Member"
 
 ranks:

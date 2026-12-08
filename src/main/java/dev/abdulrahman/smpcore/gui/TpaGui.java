@@ -15,28 +15,45 @@ public final class TpaGui {
         this.plugin = plugin;
     }
 
-    public void open(Player player, boolean here, boolean recordHistory) {
+    public void open(Player player, boolean recordHistory) {
         GuiManager.CustomGuiHolder holder = new GuiManager.CustomGuiHolder();
-        Inventory inv = plugin.getGuiManager().createGui(45, MenuTheme.guiTitle(here ? "&bسحب لاعب (TPAHere)" : "&bالانتقال للاعب (TPA)"), holder);
+        Inventory inv = plugin.getGuiManager().createGui(54, MenuTheme.guiTitle("&bطلبات الانتقال (TPA)"), holder);
 
-        inv.setItem(4, new ItemBuilder(Material.COMPARATOR)
-                .name(here ? "&eالوضع: سحب اللاعب إليك" : "&aالوضع: الانتقال إلى اللاعب")
-                .lore("&7اضغط لتبديل الوضع")
+        // Quick Accept / Deny buttons at top
+        inv.setItem(3, new ItemBuilder(Material.LIME_WOOL)
+                .name("&a&lقبول آخر طلب انتقال (/tpaccept)")
+                .lore("&7اضغط لقبول الطلب الوارد")
                 .build());
-        holder.getClickHandlers().put(4, e -> open(player, !here, false));
+        holder.getClickHandlers().put(3, e -> {
+            player.closeInventory();
+            plugin.getTeleportManager().acceptTpa(player);
+        });
+
+        inv.setItem(5, new ItemBuilder(Material.RED_WOOL)
+                .name("&c&lرفض آخر طلب انتقال (/tpdeny)")
+                .lore("&7اضغط لرفض الطلب الوارد")
+                .build());
+        holder.getClickHandlers().put(5, e -> {
+            player.closeInventory();
+            plugin.getTeleportManager().denyTpa(player);
+        });
 
         int slot = 10;
         for (Player target : Bukkit.getOnlinePlayers()) {
-            if (target.equals(player)) continue;
+            if (target.getUniqueId().equals(player.getUniqueId())) continue;
             while (slot % 9 == 0 || slot % 9 == 8) slot++;
-            if (slot >= 35) break;
+            if (slot >= 44) break;
+
             inv.setItem(slot, new ItemBuilder(Material.PLAYER_HEAD)
                     .skullOwner(target)
                     .name("&b" + target.getName())
-                    .lore("&7اضغط لإرسال طلب الانتقال")
+                    .lore(
+                            "&aكليك يسار: طلب الانتقال إليه (/tpa)",
+                            "&eكليك يمين: دعوته للانتقال إليك (/tpahere)"
+                    )
                     .build());
             holder.getClickHandlers().put(slot, e -> {
-                plugin.getTeleportManager().sendTpa(player, target, here);
+                plugin.getTeleportManager().sendTpa(player, target, e.isRightClick());
                 player.closeInventory();
             });
             slot++;
@@ -45,6 +62,6 @@ public final class TpaGui {
         MenuTheme.fillBorders(inv);
         MenuTheme.fillEmptyWithGradient(inv);
         MenuTheme.addNavigationBar(inv, player, plugin.getGuiManager(), holder.getClickHandlers(), true);
-        plugin.getGuiManager().open(player, inv, () -> open(player, here, false), recordHistory);
+        plugin.getGuiManager().open(player, inv, () -> open(player, false), recordHistory);
     }
 }

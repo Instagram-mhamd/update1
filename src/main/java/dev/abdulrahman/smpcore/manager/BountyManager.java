@@ -31,7 +31,10 @@ public final class BountyManager {
         file = new File(plugin.getDataFolder(), "data/bounties.yml");
         if (!file.exists()) {
             file.getParentFile().mkdirs();
-            try { file.createNewFile(); } catch (IOException ignored) {}
+            try {
+                file.createNewFile();
+            } catch (IOException ignored) {
+            }
         }
         config = YamlConfiguration.loadConfiguration(file);
         bounties.clear();
@@ -40,8 +43,11 @@ public final class BountyManager {
             for (String key : sec.getKeys(false)) {
                 try {
                     double amount = sec.getDouble(key, 0.0);
-                    if (amount > 0) bounties.put(UUID.fromString(key), amount);
-                } catch (IllegalArgumentException ignored) {}
+                    if (amount > 0) {
+                        bounties.put(UUID.fromString(key), amount);
+                    }
+                } catch (IllegalArgumentException ignored) {
+                }
             }
         }
     }
@@ -50,9 +56,15 @@ public final class BountyManager {
         if (config == null || file == null) return;
         config.set("bounties", null);
         for (Map.Entry<UUID, Double> entry : bounties.entrySet()) {
-            if (entry.getValue() > 0) config.set("bounties." + entry.getKey(), entry.getValue());
+            if (entry.getValue() > 0) {
+                config.set("bounties." + entry.getKey(), entry.getValue());
+            }
         }
-        try { config.save(file); } catch (IOException ignored) {}
+        try {
+            config.save(file);
+        } catch (IOException e) {
+            plugin.getLogger().warning("Could not save bounties.yml: " + e.getMessage());
+        }
     }
 
     public double getBounty(UUID target) {
@@ -76,15 +88,18 @@ public final class BountyManager {
             return false;
         }
         if (!plugin.getEconomyManager().withdraw(placer.getUniqueId(), amount)) {
-            placer.sendMessage(ColorUtil.component(ColorUtil.PREFIX + "&cرصيدك غير كافٍ."));
+            placer.sendMessage(ColorUtil.component(ColorUtil.PREFIX + "&cرصيدك غير كافٍ لوضع هذه المكافأة."));
             return false;
         }
+
         double total = bounties.getOrDefault(target.getUniqueId(), 0.0) + amount;
         bounties.put(target.getUniqueId(), total);
         save();
+
         String targetName = target.getName() != null ? target.getName() : "Player";
-        Bukkit.broadcast(ColorUtil.component(ColorUtil.PREFIX + "&cوضع &f" + placer.getName()
-                + " &cمكافأة &e" + NumberUtil.formatMoney(amount) + " &cعلى &4" + targetName));
+        Bukkit.broadcast(ColorUtil.component(ColorUtil.PREFIX + "&cوضع اللاعب &f" + placer.getName()
+                + " &cمكافأة قدرها &e" + NumberUtil.formatMoney(amount)
+                + " &cعلى رأس &4" + targetName + " &7(الإجمالي: &e" + NumberUtil.formatMoney(total) + "&7)"));
         placer.playSound(placer.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.9f, 1.0f);
         return true;
     }
@@ -94,9 +109,10 @@ public final class BountyManager {
         Double amount = bounties.remove(victim.getUniqueId());
         if (amount == null || amount <= 0) return;
         save();
+
         plugin.getEconomyManager().deposit(killer.getUniqueId(), amount);
         killer.playSound(killer.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1.0f, 1.1f);
-        Bukkit.broadcast(ColorUtil.component(ColorUtil.PREFIX + "&6حصل &a" + killer.getName()
-                + " &6على مكافأة قتل &c" + victim.getName() + " &6بقيمة &e" + NumberUtil.formatMoney(amount)));
+        Bukkit.broadcast(ColorUtil.component(ColorUtil.PREFIX + "&6حصل اللاعب &a" + killer.getName()
+                + " &6على مكافأة قتل &c" + victim.getName() + " &6بقيمة &e" + NumberUtil.formatMoney(amount) + "&6!"));
     }
 }

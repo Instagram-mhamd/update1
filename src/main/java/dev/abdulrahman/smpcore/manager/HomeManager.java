@@ -2,6 +2,7 @@ package dev.abdulrahman.smpcore.manager;
 
 import dev.abdulrahman.smpcore.SMPCorePlugin;
 import dev.abdulrahman.smpcore.util.ColorUtil;
+import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Sound;
@@ -10,15 +11,19 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.scheduler.BukkitTask;
 
 import java.io.File;
 import java.io.IOException;
+import java.time.Duration;
 import java.util.*;
 
 public final class HomeManager {
 
     private final SMPCorePlugin plugin;
     private final Map<UUID, Map<String, Location>> homes = new HashMap<>();
+    private final Map<UUID, BukkitTask> pendingTeleports = new HashMap<>();
     private File file;
     private FileConfiguration config;
 
@@ -31,30 +36,37 @@ public final class HomeManager {
         file = new File(plugin.getDataFolder(), "data/homes.yml");
         if (!file.exists()) {
             file.getParentFile().mkdirs();
-            try { file.createNewFile(); } catch (IOException ignored) {}
+            try {
+                file.createNewFile();
+            } catch (IOException ignored) {
+            }
         }
         config = YamlConfiguration.loadConfiguration(file);
         homes.clear();
-        ConfigurationSection sec = config.getConfigurationSection("homes");
-        if (sec != null) {
-            for (String uuidStr : sec.getKeys(false)) {
+        ConfigurationSection playersSec = config.getConfigurationSection("homes");
+        if (playersSec != null) {
+            for (String uuidStr : playersSec.getKeys(false)) {
                 try {
                     UUID uuid = UUID.fromString(uuidStr);
-                    ConfigurationSection hSec = sec.getConfigurationSection(uuidStr);
-                    if (hSec == null) continue;
+                    ConfigurationSection playerHomes = playersSec.getConfigurationSection(uuidStr);
+                    if (playerHomes == null) continue;
                     Map<String, Location> map = new LinkedHashMap<>();
-                    for (String name : hSec.getKeys(false)) {
-                        ConfigurationSection l = hSec.getConfigurationSection(name);
-                        if (l == null) continue;
-                        World w = Bukkit.getWorld(l.getString("world", "world"));
-                        if (w == null) continue;
-                        map.put(name.toLowerCase(Locale.ROOT), new Location(
-                                w, l.getDouble("x"), l.getDouble("y"), l.getDouble("z"),
-                                (float) l.getDouble("yaw"), (float) l.getDouble("pitch")
-                        ));
+                    for (String homeKey : playerHomes.getKeys(false)) {
+                        ConfigurationSection h = playerHomes.getConfigurationSection(homeKey);
+                        if (h == null) continue;
+                        String worldName = h.getString("world", "world");
+                        World world = Bukkit.getWorld(worldName);
+                        if (world == null) continue;
+                        double x = h.getDouble("x");
+                        double y = h.getDouble("y");
+                        double z = h.getDouble("z");
+                        float yaw = (float) h.getDouble("yaw");
+                        float pitch = (float) h.getDouble("pitch");
+                        map.put(homeKey.toLowerCase(Locale.ROOT), new Location(world, x, y, z, yaw, pitch));
                     }
                     homes.put(uuid, map);
-                } catch (IllegalArgumentException ignored) {}
+                } catch (IllegalArgumentException ignored) {
+                }
             }
         }
     }
@@ -62,11 +74,11 @@ public final class HomeManager {
     public void save() {
         if (config == null || file == null) return;
         config.set("homes", null);
-        for (Map.Entry<UUID, Map<String, Location>> e : homes.entrySet()) {
-            for (Map.Entry<String, Location> h : e.getValue().entrySet()) {
+        for (Map.Entry<UUID, Map<String, Location>> entry : homes.entrySet()) {
+            for (Map.Entry<String, Location> h : entry.getValue().entrySet()) {
                 Location loc = h.getValue();
                 if (loc.getWorld() == null) continue;
-                String base = "homes." + e.getKey() + "." + h.getKey() + ".";
+                String base = "homes." + entry.getKey() + "." + h.getKey() + ".";
                 config.set(base + "world", loc.getWorld().getName());
                 config.set(base + "x", loc.getX());
                 config.set(base + "y", loc.getY());
@@ -75,53 +87,142 @@ public final class HomeManager {
                 config.set(base + "pitch", loc.getPitch());
             }
         }
-        try { config.save(file); } catch (IOException ignored) {}
+        try {
+            config.save(file);
+        } catch (IOException e) {
+            plugin.getLogger().warning("Could not save homes.yml: " + e.getMessage());
+        }
     }
 
     public Map<String, Location> getHomes(UUID uuid) {
-        return homes.getOrDefault(uuid, Collections.emptyMap());
+        return homes.computeIfAbsent(uuid, k -> new LinkedHashMap<>());
     }
 
     public int getHomesCount(UUID uuid) {
         return getHomes(uuid).size();
     }
 
-    public boolean setHome(Player player, String rawName) {
-        String name = rawName == null ? "" : rawName.trim().toLowerCase(Locale.ROOT);
-        if (name.isEmpty()) return false;
-        Map<String, Location> map = homes.computeIfAbsent(player.getUniqueId(), k -> new LinkedHashMap<>());
-        int limit = plugin.getRankManager().getRank(player.getUniqueId()).getHomesLimit();
-        if (!map.containsKey(name) && map.size() >= limit) {
-            player.sendMessage(ColorUtil.component(ColorUtil.PREFIX + "&cوصلت للحد الأقصى للمنازل (&e" + limit + "&c)."));
+    public int getMaxHomes(UUID uuid) {
+        return plugin.getRankManager().getRank(uuid).getHomesLimit();
+    }
+
+    public Location getSlotHome(UUID uuid, int slotNumberOneBased) {
+        return getHomes(uuid).get("home" + slotNumberOneBased);
+    }
+
+    public boolean setSlotHome(UUID uuid, int slotNumberOneBased, Location location) {
+        if (slotNumberOneBased < 1 || slotNumberOneBased > getMaxHomes(uuid)) {
             return false;
         }
-        map.put(name, player.getLocation().clone());
+        getHomes(uuid).put("home" + slotNumberOneBased, location.clone());
         save();
-        player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.9f, 1.2f);
-        player.sendMessage(ColorUtil.component(ColorUtil.PREFIX + "&aتم حفظ المنزل &b" + name + "&a."));
         return true;
     }
 
-    public void teleportHome(Player player, String rawName) {
-        String name = rawName == null ? "" : rawName.trim().toLowerCase(Locale.ROOT);
-        Location loc = getHomes(player.getUniqueId()).get(name);
-        if (loc == null) {
-            player.sendMessage(ColorUtil.component(ColorUtil.PREFIX + "&cالمنزل غير موجود."));
-            return;
+    public boolean deleteSlotHome(UUID uuid, int slotNumberOneBased) {
+        Location removed = getHomes(uuid).remove("home" + slotNumberOneBased);
+        if (removed != null) {
+            save();
+            return true;
         }
-        player.teleport(loc);
-        player.playSound(loc, Sound.ENTITY_ENDERMAN_TELEPORT, 0.9f, 1.1f);
-        player.sendMessage(ColorUtil.component(ColorUtil.PREFIX + "&aتم نقلك إلى المنزل &b" + name + "&a."));
+        return false;
     }
 
-    public void deleteHome(Player player, String rawName) {
-        String name = rawName == null ? "" : rawName.trim().toLowerCase(Locale.ROOT);
-        Map<String, Location> map = homes.get(player.getUniqueId());
-        if (map != null && map.remove(name) != null) {
-            save();
-            player.sendMessage(ColorUtil.component(ColorUtil.PREFIX + "&eتم حذف المنزل &f" + name + "&e."));
-        } else {
-            player.sendMessage(ColorUtil.component(ColorUtil.PREFIX + "&cالمنزل غير موجود."));
+    public boolean setNamedHome(Player player, String name) {
+        String key = name.toLowerCase(Locale.ROOT);
+        Map<String, Location> map = getHomes(player.getUniqueId());
+        int limit = getMaxHomes(player.getUniqueId());
+        if (!map.containsKey(key) && map.size() >= limit) {
+            return false;
         }
+        map.put(key, player.getLocation().clone());
+        save();
+        return true;
+    }
+
+    public Location getNamedHome(UUID uuid, String name) {
+        return getHomes(uuid).get(name.toLowerCase(Locale.ROOT));
+    }
+
+    public boolean deleteNamedHome(UUID uuid, String name) {
+        Location removed = getHomes(uuid).remove(name.toLowerCase(Locale.ROOT));
+        if (removed != null) {
+            save();
+            return true;
+        }
+        return false;
+    }
+
+    public void cancelPendingTeleport(UUID uuid) {
+        BukkitTask task = pendingTeleports.remove(uuid);
+        if (task != null) {
+            task.cancel();
+        }
+    }
+
+    public void startTeleportCountdown(Player player, Location target, String homeLabel) {
+        UUID uuid = player.getUniqueId();
+        cancelPendingTeleport(uuid);
+        int delay = Math.max(1, plugin.getConfig().getInt("homes.teleport-delay-seconds", 3));
+        Location startLoc = player.getLocation().clone();
+
+        BukkitTask task = new BukkitRunnable() {
+            int remainingTicks = delay * 20;
+            int lastDisplayedSecond = -1;
+
+            @Override
+            public void run() {
+                if (!player.isOnline()) {
+                    pendingTeleports.remove(uuid);
+                    cancel();
+                    return;
+                }
+
+                Location current = player.getLocation();
+                if (!Objects.equals(current.getWorld(), startLoc.getWorld())
+                        || current.distanceSquared(startLoc) > 0.25) {
+                    pendingTeleports.remove(uuid);
+                    cancel();
+                    player.sendMessage(ColorUtil.component(ColorUtil.PREFIX + "&cتم إلغاء الانتقال إلى المنزل لأنك تحركت!"));
+                    player.showTitle(Title.title(
+                            ColorUtil.component("&c&lتم إلغاء الانتقال"),
+                            ColorUtil.component("&7تحركت أثناء العد التنازلي"),
+                            Title.Times.times(Duration.ZERO, Duration.ofSeconds(1), Duration.ofMillis(300))
+                    ));
+                    player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.8f, 1.0f);
+                    return;
+                }
+
+                if (remainingTicks <= 0) {
+                    pendingTeleports.remove(uuid);
+                    cancel();
+                    player.teleport(target);
+                    player.playSound(target, Sound.ENTITY_ENDERMAN_TELEPORT, 1.0f, 1.0f);
+                    player.sendMessage(ColorUtil.component(ColorUtil.PREFIX + "&aتم نقلك بنجاح إلى &b" + homeLabel + "&a!"));
+                    player.showTitle(Title.title(
+                            ColorUtil.component("&a&lتم الانتقال!"),
+                            ColorUtil.component("&b" + homeLabel),
+                            Title.Times.times(Duration.ZERO, Duration.ofSeconds(1), Duration.ofMillis(300))
+                    ));
+                    return;
+                }
+
+                int sec = (int) Math.ceil(remainingTicks / 20.0);
+                if (sec != lastDisplayedSecond) {
+                    lastDisplayedSecond = sec;
+                    player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.9f, 1.1f);
+                    player.sendMessage(ColorUtil.component(ColorUtil.PREFIX + "&bجارٍ النقل إلى &f" + homeLabel + " &bخلال &e" + sec + " &bثوانٍ... لا تتحرك!"));
+                    player.showTitle(Title.title(
+                            ColorUtil.component("&b&l" + sec),
+                            ColorUtil.component("&7جارٍ الانتقال إلى المنزل - لا تتحرك"),
+                            Title.Times.times(Duration.ZERO, Duration.ofMillis(1100), Duration.ZERO)
+                    ));
+                }
+
+                remainingTicks -= 4;
+            }
+        }.runTaskTimer(plugin, 0L, 4L);
+
+        pendingTeleports.put(uuid, task);
     }
 }

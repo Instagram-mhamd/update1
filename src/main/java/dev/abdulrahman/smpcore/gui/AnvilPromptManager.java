@@ -8,13 +8,15 @@ import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
-import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.inventory.PrepareAnvilEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.AnvilInventory;
-import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryView;
+import org.bukkit.inventory.ItemStack;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -23,109 +25,122 @@ import java.util.function.Consumer;
 
 public final class AnvilPromptManager implements Listener {
 
-    private static final class PromptSession {
+    private static final class AnvilSession {
         final String hint;
-        final Consumer<String> onConfirm;
+        final Consumer<String> onSubmit;
         final Runnable onCancel;
-        String latestText;
-        boolean completed = false;
+        String lastText;
+        boolean submitted = false;
 
-        PromptSession(String initialText, String hint, Consumer<String> onConfirm, Runnable onCancel) {
-            this.latestText = initialText == null ? "" : initialText;
-            this.hint = hint == null ? "" : hint;
-            this.onConfirm = onConfirm;
+        AnvilSession(String hint, String initialText, Consumer<String> onSubmit, Runnable onCancel) {
+            this.hint = hint;
+            this.lastText = initialText == null ? "" : initialText;
+            this.onSubmit = onSubmit;
             this.onCancel = onCancel;
         }
     }
 
     private final SMPCorePlugin plugin;
-    private final Map<UUID, PromptSession> sessions = new HashMap<>();
+    private final Map<UUID, AnvilSession> sessions = new HashMap<>();
 
     public AnvilPromptManager(SMPCorePlugin plugin) {
         this.plugin = plugin;
     }
 
-    public void openPrompt(
-            Player player,
-            String title,
-            String initialText,
-            String hint,
-            Consumer<String> onConfirm,
-            Runnable onCancel
-    ) {
-        PromptSession session = new PromptSession(initialText, hint, onConfirm, onCancel);
-        sessions.put(player.getUniqueId(), session);
-
-        Inventory anvil = Bukkit.createInventory(null, InventoryType.ANVIL, ColorUtil.component(title));
-        anvil.setItem(0, new ItemBuilder(Material.PAPER)
-                .name(initialText == null || initialText.isEmpty() ? "&f" : "&f" + initialText)
-                .lore("&7" + session.hint, "&aاضغط على النتيجة في اليمين للتأكيد")
-                .build());
-        anvil.setItem(1, new ItemBuilder(Material.BARRIER)
-                .name("&c&lإلغاء (Cancel)")
-                .lore("&7اضغط للرجوع")
-                .build());
-
-        player.openInventory(anvil);
-        player.playSound(player.getLocation(), Sound.BLOCK_ANVIL_PLACE, 0.5f, 1.4f);
+    public boolean hasActiveSession(UUID uuid) {
+        return sessions.containsKey(uuid);
     }
 
-    @EventHandler
-    public void onPrepare(PrepareAnvilEvent event) {
-        if (!(event.getView().getPlayer() instanceof Player player)) return;
-        PromptSession session = sessions.get(player.getUniqueId());
-        if (session == null) return;
+    @SuppressWarnings("deprecation")
+    public void openPrompt(Player player, String title, String initialText, String hint,
+                           Consumer<String> onSubmit, Runnable onCancel) {
+        UUID uuid = player.getUniqueId();
+        sessions.remove(uuid);
 
-        AnvilInventory inv = event.getInventory();
-        String typed = inv.getRenameText();
-        if (typed != null && !typed.isEmpty()) {
-            session.latestText = typed.trim();
-        }
-        String preview = session.latestText.isEmpty() ? "(فارغ)" : session.latestText;
-        event.setResult(new ItemBuilder(Material.LIME_DYE)
-                .name("&a&lتأكيد: &f" + preview)
-                .lore("&7" + session.hint, "&aاضغط هنا للإدخال")
-                .glow(true)
-                .build());
-    }
-
-    @EventHandler
-    public void onClick(InventoryClickEvent event) {
-        if (!(event.getWhoClicked() instanceof Player player)) return;
-        PromptSession session = sessions.get(player.getUniqueId());
-        if (session == null) return;
-        if (event.getInventory().getType() != InventoryType.ANVIL) return;
-
-        event.setCancelled(true);
-        int raw = event.getRawSlot();
-        if (raw == 1) {
-            session.completed = true;
-            sessions.remove(player.getUniqueId());
-            Bukkit.getScheduler().runTask(plugin, () -> {
-                player.closeInventory();
-                if (session.onCancel != null) session.onCancel.run();
-            });
+        InventoryView view = player.openAnvil(null, true);
+        if (view == null || !(view.getTopInventory() instanceof AnvilInventory anvil)) {
+            player.sendMessage(ColorUtil.component(ColorUtil.PREFIX + "&cتعذر فتح واجهة السندان."));
             return;
         }
-        if (raw == 2) {
-            AnvilInventory anvil = (AnvilInventory) event.getInventory();
-            String typed = anvil.getRenameText();
-            String finalVal = (typed != null && !typed.isBlank()) ? typed.trim() : session.latestText.trim();
-            session.completed = true;
+
+        view.setTitle(ColorUtil.legacySection(MenuTheme.guiTitle(title)));
+        String startText = (initialText == null || initialText.isEmpty()) ? " " : initialText;
+        ItemStack inputItem = new ItemBuilder(Material.PAPER)
+                .name(startText)
+                .lore(
+                        "&b" + hint,
+                        "&7اكتب النص في الأعلى ثم اضغط على النتيجة في اليمين"
+                )
+                .build();
+        ItemStack resultItem = new ItemBuilder(Material.EMERALD)
+                .name("&a&lتأكيد الإدخال")
+                .lore("&b" + hint, "&7اضغط هنا لتأكيد القيمة")
+                .glow(true)
+                .build();
+
+        anvil.setItem(0, inputItem);
+        anvil.setItem(2, resultItem);
+        anvil.setRepairCost(0);
+
+        sessions.put(uuid, new AnvilSession(hint, "", onSubmit, onCancel));
+    }
+
+    @SuppressWarnings("deprecation")
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onPrepareAnvil(PrepareAnvilEvent event) {
+        if (!(event.getView().getPlayer() instanceof Player player)) return;
+        AnvilSession session = sessions.get(player.getUniqueId());
+        if (session == null) return;
+
+        AnvilInventory anvil = event.getInventory();
+        String rename = anvil.getRenameText();
+        String cleaned = rename == null ? "" : rename.trim();
+        session.lastText = cleaned;
+
+        ItemStack resultItem = new ItemBuilder(Material.EMERALD)
+                .name("&a&lتأكيد: &f" + (cleaned.isEmpty() ? "..." : cleaned))
+                .lore("&b" + session.hint, "&7اضغط هنا للتأكيد")
+                .glow(true)
+                .build();
+        event.setResult(resultItem);
+        anvil.setRepairCost(0);
+    }
+
+    @SuppressWarnings("deprecation")
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onInventoryClick(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player)) return;
+        AnvilSession session = sessions.get(player.getUniqueId());
+        if (session == null) return;
+
+        event.setCancelled(true);
+        if (event.getRawSlot() == 2 && event.getView().getTopInventory() instanceof AnvilInventory anvil) {
+            String raw = anvil.getRenameText();
+            String finalText = (raw != null && !raw.trim().isEmpty()) ? raw.trim() : session.lastText.trim();
+            session.submitted = true;
             sessions.remove(player.getUniqueId());
+            anvil.clear();
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.7f, 1.25f);
             Bukkit.getScheduler().runTask(plugin, () -> {
                 player.closeInventory();
-                session.onConfirm.accept(finalVal);
+                session.onSubmit.accept(finalText);
             });
         }
     }
 
     @EventHandler
-    public void onClose(InventoryCloseEvent event) {
+    public void onInventoryClose(InventoryCloseEvent event) {
         if (!(event.getPlayer() instanceof Player player)) return;
-        PromptSession session = sessions.remove(player.getUniqueId());
-        if (session != null && !session.completed && session.onCancel != null) {
+        AnvilSession session = sessions.remove(player.getUniqueId());
+        if (session == null) return;
+        event.getInventory().clear();
+        if (!session.submitted && session.onCancel != null) {
             Bukkit.getScheduler().runTask(plugin, session.onCancel);
         }
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        sessions.remove(event.getPlayer().getUniqueId());
     }
 }

@@ -1,10 +1,12 @@
 package dev.abdulrahman.smpcore.manager;
 
 import dev.abdulrahman.smpcore.SMPCorePlugin;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
 
 import java.io.File;
 import java.io.IOException;
@@ -17,19 +19,24 @@ public final class RankManager {
         private final int weight;
         private final String displayName;
         private final String pillPrefix;
+        private final String tabColor;
         private final int homesLimit;
         private final int tradeSlots;
         private final double upgradeCost;
+        private final String permission;
         private final Material material;
 
-        public Rank(String id, int weight, String displayName, String pillPrefix, int homesLimit, int tradeSlots, double upgradeCost, Material material) {
+        public Rank(String id, int weight, String displayName, String pillPrefix, String tabColor,
+                    int homesLimit, int tradeSlots, double upgradeCost, String permission, Material material) {
             this.id = id;
             this.weight = weight;
             this.displayName = displayName;
             this.pillPrefix = pillPrefix;
+            this.tabColor = tabColor;
             this.homesLimit = homesLimit;
             this.tradeSlots = tradeSlots;
             this.upgradeCost = upgradeCost;
+            this.permission = permission;
             this.material = material;
         }
 
@@ -37,9 +44,11 @@ public final class RankManager {
         public int getWeight() { return weight; }
         public String getDisplayName() { return displayName; }
         public String getPillPrefix() { return pillPrefix; }
+        public String getTabColor() { return tabColor; }
         public int getHomesLimit() { return homesLimit; }
         public int getTradeSlots() { return tradeSlots; }
         public double getUpgradeCost() { return upgradeCost; }
+        public String getPermission() { return permission; }
         public Material getMaterial() { return material; }
     }
 
@@ -47,6 +56,9 @@ public final class RankManager {
     private final Map<String, Rank> ranks = new LinkedHashMap<>();
     private final Map<UUID, String> playerRanks = new HashMap<>();
     private String defaultRankId = "Member";
+
+    private File ranksFile;
+    private FileConfiguration ranksConfig;
     private File dataFile;
     private FileConfiguration dataConfig;
 
@@ -56,46 +68,52 @@ public final class RankManager {
     }
 
     public void load() {
-        File cfgFile = new File(plugin.getDataFolder(), "ranks.yml");
-        FileConfiguration cfg = YamlConfiguration.loadConfiguration(cfgFile);
+        ranksFile = new File(plugin.getDataFolder(), "ranks.yml");
+        if (!ranksFile.exists()) {
+            plugin.saveResource("ranks.yml", false);
+        }
+        ranksConfig = YamlConfiguration.loadConfiguration(ranksFile);
+        defaultRankId = ranksConfig.getString("default-rank", "Member");
+
         ranks.clear();
-        defaultRankId = cfg.getString("default-rank", "Member");
-        ConfigurationSection sec = cfg.getConfigurationSection("ranks");
+        ConfigurationSection sec = ranksConfig.getConfigurationSection("ranks");
         if (sec != null) {
-            for (String id : sec.getKeys(false)) {
-                ConfigurationSection r = sec.getConfigurationSection(id);
+            for (String key : sec.getKeys(false)) {
+                ConfigurationSection r = sec.getConfigurationSection(key);
                 if (r == null) continue;
+                int weight = r.getInt("weight", 1);
+                String displayName = r.getString("display-name", "&7" + key);
+                String pillPrefix = r.getString("pill-prefix", "&7▌&8&l " + key.toUpperCase(Locale.ROOT) + " &7▐ ");
+                String tabColor = r.getString("tab-color", "&7");
+                int homesLimit = r.getInt("homes-limit", 2);
+                int tradeSlots = Math.max(1, Math.min(12, r.getInt("trade-slots", 3)));
+                double upgradeCost = r.getDouble("upgrade-cost", -1.0);
+                String permission = r.getString("permission", "");
                 Material mat = Material.matchMaterial(r.getString("material", "IRON_INGOT"));
                 if (mat == null) mat = Material.IRON_INGOT;
-                ranks.put(id.toLowerCase(Locale.ROOT), new Rank(
-                        id,
-                        r.getInt("weight", 1),
-                        r.getString("display-name", id),
-                        r.getString("pill-prefix", "&7" + id + " "),
-                        r.getInt("homes-limit", 2),
-                        r.getInt("trade-slots", 3),
-                        r.getDouble("upgrade-cost", -1.0),
-                        mat
-                ));
+
+                ranks.put(key.toLowerCase(Locale.ROOT),
+                        new Rank(key, weight, displayName, pillPrefix, tabColor, homesLimit, tradeSlots, upgradeCost, permission, mat));
             }
         }
-        if (ranks.isEmpty()) {
-            ranks.put("member", new Rank("Member", 1, "&7Member", "&7▌&8&l MEMBER &7▐ ", 2, 3, 0.0, Material.IRON_INGOT));
-        }
 
-        dataFile = new File(plugin.getDataFolder(), "data/ranks.yml");
+        dataFile = new File(plugin.getDataFolder(), "data/ranks-data.yml");
         if (!dataFile.exists()) {
             dataFile.getParentFile().mkdirs();
-            try { dataFile.createNewFile(); } catch (IOException ignored) {}
+            try {
+                dataFile.createNewFile();
+            } catch (IOException ignored) {
+            }
         }
         dataConfig = YamlConfiguration.loadConfiguration(dataFile);
         playerRanks.clear();
-        ConfigurationSection pSec = dataConfig.getConfigurationSection("players");
-        if (pSec != null) {
-            for (String uuidStr : pSec.getKeys(false)) {
+        ConfigurationSection playersSec = dataConfig.getConfigurationSection("players");
+        if (playersSec != null) {
+            for (String uuidStr : playersSec.getKeys(false)) {
                 try {
-                    playerRanks.put(UUID.fromString(uuidStr), pSec.getString(uuidStr, defaultRankId));
-                } catch (IllegalArgumentException ignored) {}
+                    playerRanks.put(UUID.fromString(uuidStr), playersSec.getString(uuidStr, defaultRankId));
+                } catch (IllegalArgumentException ignored) {
+                }
             }
         }
     }
@@ -103,26 +121,47 @@ public final class RankManager {
     public void save() {
         if (dataConfig == null || dataFile == null) return;
         dataConfig.set("players", null);
-        for (Map.Entry<UUID, String> e : playerRanks.entrySet()) {
-            dataConfig.set("players." + e.getKey(), e.getValue());
+        for (Map.Entry<UUID, String> entry : playerRanks.entrySet()) {
+            dataConfig.set("players." + entry.getKey(), entry.getValue());
         }
-        try { dataConfig.save(dataFile); } catch (IOException ignored) {}
+        try {
+            dataConfig.save(dataFile);
+        } catch (IOException e) {
+            plugin.getLogger().warning("Could not save ranks-data.yml: " + e.getMessage());
+        }
     }
 
     public Rank getRank(UUID uuid) {
-        String id = playerRanks.getOrDefault(uuid, defaultRankId);
-        Rank found = ranks.get(id.toLowerCase(Locale.ROOT));
-        if (found != null) return found;
-        return ranks.values().iterator().next();
+        String assigned = playerRanks.get(uuid);
+        if (assigned != null) {
+            Rank r = ranks.get(assigned.toLowerCase(Locale.ROOT));
+            if (r != null) return r;
+        }
+        Player online = Bukkit.getPlayer(uuid);
+        if (online != null) {
+            if (online.isOp()) {
+                Rank owner = ranks.get("owner");
+                if (owner != null) return owner;
+            }
+            Rank highest = null;
+            for (Rank r : ranks.values()) {
+                if (!r.getPermission().isEmpty() && online.hasPermission(r.getPermission())) {
+                    if (highest == null || r.getWeight() > highest.getWeight()) {
+                        highest = r;
+                    }
+                }
+            }
+            if (highest != null) return highest;
+        }
+        Rank def = ranks.get(defaultRankId.toLowerCase(Locale.ROOT));
+        if (def != null) return def;
+        return ranks.values().stream().findFirst()
+                .orElse(new Rank("Member", 1, "&7Member", "&7▌&8&l MEMBER &7▐ ", "&7", 2, 3, 0.0, "", Material.IRON_INGOT));
     }
 
     public Rank getRankByName(String name) {
         if (name == null) return null;
         return ranks.get(name.toLowerCase(Locale.ROOT));
-    }
-
-    public Collection<Rank> getAllRanks() {
-        return ranks.values();
     }
 
     public void setRank(UUID uuid, String rankId) {
@@ -131,5 +170,19 @@ public final class RankManager {
             playerRanks.put(uuid, r.getId());
             save();
         }
+    }
+
+    public Collection<Rank> getAllRanks() {
+        List<Rank> sorted = new ArrayList<>(ranks.values());
+        sorted.sort(Comparator.comparingInt(Rank::getWeight));
+        return sorted;
+    }
+
+    public Rank getRequiredRankForTradeSlot(int slotIndexZeroBased) {
+        int neededSlots = slotIndexZeroBased + 1;
+        return getAllRanks().stream()
+                .filter(r -> r.getTradeSlots() >= neededSlots)
+                .findFirst()
+                .orElse(null);
     }
 }

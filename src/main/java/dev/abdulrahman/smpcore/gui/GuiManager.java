@@ -1,16 +1,19 @@
 package dev.abdulrahman.smpcore.gui;
 
 import dev.abdulrahman.smpcore.SMPCorePlugin;
-import net.kyori.adventure.text.Component;
+import dev.abdulrahman.smpcore.util.ColorUtil;
 import org.bukkit.Bukkit;
+import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
+import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
 import java.util.function.Consumer;
@@ -20,14 +23,18 @@ public final class GuiManager implements Listener {
     public static final class CustomGuiHolder implements InventoryHolder {
         private Inventory inventory;
         private final Map<Integer, Consumer<InventoryClickEvent>> clickHandlers = new HashMap<>();
+        private final Set<Integer> unlockedSlots = new HashSet<>();
+        private boolean allowPlayerInventoryClick = false;
+        private Consumer<InventoryClickEvent> anyTopClickHandler;
         private Consumer<InventoryClickEvent> bottomClickHandler;
+        private Consumer<InventoryCloseEvent> closeHandler;
 
         public void setInventory(Inventory inventory) {
             this.inventory = inventory;
         }
 
         @Override
-        public Inventory getInventory() {
+        public @NotNull Inventory getInventory() {
             return inventory;
         }
 
@@ -35,87 +42,143 @@ public final class GuiManager implements Listener {
             return clickHandlers;
         }
 
-        public Consumer<InventoryClickEvent> getBottomClickHandler() {
-            return bottomClickHandler;
+        public Set<Integer> getUnlockedSlots() {
+            return unlockedSlots;
         }
 
-        public void setBottomClickHandler(Consumer<InventoryClickEvent> bottomClickHandler) {
-            this.bottomClickHandler = bottomClickHandler;
+        public boolean isAllowPlayerInventoryClick() {
+            return allowPlayerInventoryClick;
+        }
+
+        public void setAllowPlayerInventoryClick(boolean allow) {
+            this.allowPlayerInventoryClick = allow;
+        }
+
+        public void setAnyTopClickHandler(Consumer<InventoryClickEvent> handler) {
+            this.anyTopClickHandler = handler;
+        }
+
+        public void setBottomClickHandler(Consumer<InventoryClickEvent> handler) {
+            this.bottomClickHandler = handler;
+        }
+
+        public void setCloseHandler(Consumer<InventoryCloseEvent> handler) {
+            this.closeHandler = handler;
         }
     }
 
     private final SMPCorePlugin plugin;
     private final Map<UUID, Deque<Runnable>> history = new HashMap<>();
-    private final Map<UUID, Runnable> currentOpen = new HashMap<>();
+    private final Map<UUID, Runnable> currentOpener = new HashMap<>();
 
     public GuiManager(SMPCorePlugin plugin) {
         this.plugin = plugin;
     }
 
-    public Inventory createGui(int size, Component title, CustomGuiHolder holder) {
-        Inventory inv = Bukkit.createInventory(holder, size, title);
+    public Inventory createGui(int size, String title, CustomGuiHolder holder) {
+        Inventory inv = Bukkit.createInventory(holder, size, ColorUtil.component(title));
         holder.setInventory(inv);
         return inv;
     }
 
-    public void open(Player player, Inventory inv, Runnable reopenAction, boolean recordHistory) {
-        UUID id = player.getUniqueId();
+    public void open(Player player, Inventory inv, Runnable opener, boolean recordHistory) {
+        UUID uuid = player.getUniqueId();
         if (recordHistory) {
-            Runnable prev = currentOpen.get(id);
+            Runnable prev = currentOpener.get(uuid);
             if (prev != null) {
-                history.computeIfAbsent(id, k -> new ArrayDeque<>()).push(prev);
+                history.computeIfAbsent(uuid, k -> new ArrayDeque<>()).push(prev);
             }
         }
-        currentOpen.put(id, reopenAction);
+        currentOpener.put(uuid, opener);
+        player.openInventory(inv);
+    }
+
+    public void reopenWithoutHistory(Player player, Inventory inv, Runnable opener) {
+        currentOpener.put(player.getUniqueId(), opener);
         player.openInventory(inv);
     }
 
     public void goBack(Player player) {
-        Deque<Runnable> stack = history.get(player.getUniqueId());
+        UUID uuid = player.getUniqueId();
+        Deque<Runnable> stack = history.get(uuid);
         if (stack != null && !stack.isEmpty()) {
             Runnable prev = stack.pop();
+            currentOpener.remove(uuid);
             prev.run();
         } else {
+            clearHistory(uuid);
             openMainMenu(player);
         }
     }
 
+    public void clearHistory(UUID uuid) {
+        history.remove(uuid);
+        currentOpener.remove(uuid);
+    }
+
     public void openMainMenu(Player player) {
-        clearHistory(player.getUniqueId());
         new MainMenuGui(plugin).open(player, false);
     }
 
-    public void clearHistory(UUID uuid) {
-        history.remove(uuid);
-        currentOpen.remove(uuid);
-    }
-
     @EventHandler
-    public void onClick(InventoryClickEvent event) {
-        if (!(event.getWhoClicked() instanceof Player)) return;
-        if (!(event.getInventory().getHolder() instanceof CustomGuiHolder holder)) return;
+    public void onInventoryClick(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player)) return;
+        Inventory top = event.getView().getTopInventory();
+        if (!(top.getHolder() instanceof CustomGuiHolder holder)) return;
+
+        int rawSlot = event.getRawSlot();
+        if (rawSlot < 0) return;
+
+        if (rawSlot >= top.getSize()) {
+            // Clicked player's bottom inventory
+            if (!holder.isAllowPlayerInventoryClick()) {
+                event.setCancelled(true);
+            } else if (holder.bottomClickHandler != null) {
+                holder.bottomClickHandler.accept(event);
+            }
+            return;
+        }
+
+        // Clicked top custom GUI
+        if (holder.getUnlockedSlots().contains(rawSlot)) {
+            if (holder.anyTopClickHandler != null) {
+                holder.anyTopClickHandler.accept(event);
+            }
+            return;
+        }
 
         event.setCancelled(true);
-        int raw = event.getRawSlot();
-        if (raw >= 0 && raw < event.getInventory().getSize()) {
-            Consumer<InventoryClickEvent> handler = holder.getClickHandlers().get(raw);
-            if (handler != null) {
-                handler.accept(event);
+        Consumer<InventoryClickEvent> handler = holder.getClickHandlers().get(rawSlot);
+        if (handler != null) {
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.6f, 1.15f);
+            handler.accept(event);
+        } else if (holder.anyTopClickHandler != null) {
+            holder.anyTopClickHandler.accept(event);
+        }
+    }
+
+    @EventHandler
+    public void onInventoryDrag(InventoryDragEvent event) {
+        Inventory top = event.getView().getTopInventory();
+        if (!(top.getHolder() instanceof CustomGuiHolder holder)) return;
+        for (int rawSlot : event.getRawSlots()) {
+            if (rawSlot < top.getSize() && !holder.getUnlockedSlots().contains(rawSlot)) {
+                event.setCancelled(true);
+                return;
             }
-        } else if (holder.getBottomClickHandler() != null && raw >= event.getInventory().getSize()) {
-            holder.getBottomClickHandler().accept(event);
         }
     }
 
     @EventHandler
-    public void onDrag(InventoryDragEvent event) {
-        if (event.getInventory().getHolder() instanceof CustomGuiHolder) {
-            event.setCancelled(true);
+    public void onInventoryClose(InventoryCloseEvent event) {
+        Inventory top = event.getView().getTopInventory();
+        if (top.getHolder() instanceof CustomGuiHolder holder && holder.closeHandler != null) {
+            holder.closeHandler.accept(event);
         }
     }
 
     @EventHandler
-    public void onClose(InventoryCloseEvent event) {
-        // Keep history intact across sub-menu navigation; cleared on player quit or main menu open
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        clearHistory(event.getPlayer().getUniqueId());
     }
 }

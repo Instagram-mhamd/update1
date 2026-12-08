@@ -2,7 +2,6 @@ package dev.abdulrahman.smpcore.manager;
 
 import dev.abdulrahman.smpcore.SMPCorePlugin;
 import dev.abdulrahman.smpcore.util.ColorUtil;
-import dev.abdulrahman.smpcore.util.ItemBuilder;
 import dev.abdulrahman.smpcore.util.NumberUtil;
 import org.bukkit.*;
 import org.bukkit.block.Block;
@@ -14,13 +13,6 @@ import org.bukkit.entity.Display;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.TextDisplay;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.EventPriority;
-import org.bukkit.event.Listener;
-import org.bukkit.event.block.Action;
-import org.bukkit.event.block.BlockPlaceEvent;
-import org.bukkit.event.player.PlayerInteractEvent;
-import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.BlockStateMeta;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -32,7 +24,7 @@ import java.io.File;
 import java.io.IOException;
 import java.util.*;
 
-public final class SpawnerManager implements Listener {
+public final class SpawnerManager {
 
     public static final class SmartSpawnerData {
         private final String key;
@@ -87,11 +79,26 @@ public final class SpawnerManager implements Listener {
         return loc.getWorld().getName() + ";" + loc.getBlockX() + ";" + loc.getBlockY() + ";" + loc.getBlockZ();
     }
 
+    public static String formatMobName(EntityType type) {
+        if (type == null) return "Zombie";
+        String[] parts = type.name().toLowerCase(Locale.ROOT).split("_");
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < parts.length; i++) {
+            if (parts[i].isEmpty()) continue;
+            sb.append(Character.toUpperCase(parts[i].charAt(0))).append(parts[i].substring(1));
+            if (i < parts.length - 1) sb.append(' ');
+        }
+        return sb.toString();
+    }
+
     public void load() {
         file = new File(plugin.getDataFolder(), "data/spawners.yml");
         if (!file.exists()) {
             file.getParentFile().mkdirs();
-            try { file.createNewFile(); } catch (IOException ignored) {}
+            try {
+                file.createNewFile();
+            } catch (IOException ignored) {
+            }
         }
         config = YamlConfiguration.loadConfiguration(file);
         spawners.clear();
@@ -101,9 +108,13 @@ public final class SpawnerManager implements Listener {
             for (String key : sec.getKeys(false)) {
                 ConfigurationSection s = sec.getConfigurationSection(key);
                 if (s == null) continue;
-                World world = Bukkit.getWorld(s.getString("world", "world"));
+                String worldName = s.getString("world", "world");
+                World world = Bukkit.getWorld(worldName);
                 if (world == null) continue;
-                Location loc = new Location(world, s.getInt("x"), s.getInt("y"), s.getInt("z"));
+                int x = s.getInt("x");
+                int y = s.getInt("y");
+                int z = s.getInt("z");
+                Location loc = new Location(world, x, y, z);
                 EntityType type;
                 try {
                     type = EntityType.valueOf(s.getString("type", "ZOMBIE"));
@@ -127,6 +138,7 @@ public final class SpawnerManager implements Listener {
                 spawners.put(key, data);
             }
         }
+
         Bukkit.getScheduler().runTask(plugin, this::refreshAllHolograms);
     }
 
@@ -144,14 +156,22 @@ public final class SpawnerManager implements Listener {
             config.set(base + "stack", d.getStackSize());
             config.set(base + "xp", d.getStoredXp());
             for (Map.Entry<Material, Integer> l : d.getStoredLoot().entrySet()) {
-                if (l.getValue() > 0) config.set(base + "loot." + l.getKey().name(), l.getValue());
+                if (l.getValue() > 0) {
+                    config.set(base + "loot." + l.getKey().name(), l.getValue());
+                }
             }
         }
-        try { config.save(file); } catch (IOException ignored) {}
+        try {
+            config.save(file);
+        } catch (IOException e) {
+            plugin.getLogger().warning("Could not save spawners.yml: " + e.getMessage());
+        }
     }
 
     public void shutdown() {
-        if (generatorTask != null) generatorTask.cancel();
+        if (generatorTask != null) {
+            generatorTask.cancel();
+        }
         removeAllHolograms();
         save();
     }
@@ -175,6 +195,7 @@ public final class SpawnerManager implements Listener {
                     }
                     int rolls = data.getStackSize();
                     data.setStoredXp(data.getStoredXp() + (rolls * xpPerMob));
+
                     Material drop = getPrimaryDrop(data.getEntityType());
                     int currentTotal = data.getTotalStoredItems();
                     if (currentTotal < maxStored) {
@@ -185,69 +206,6 @@ public final class SpawnerManager implements Listener {
                 }
             }
         }.runTaskTimer(plugin, intervalTicks, intervalTicks);
-    }
-
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-    public void onLeftClickInstantStackPlace(PlayerInteractEvent event) {
-        if (event.getHand() != EquipmentSlot.HAND) return;
-        if (event.getAction() != Action.LEFT_CLICK_BLOCK) return;
-        Block clicked = event.getClickedBlock();
-        if (clicked == null || event.getBlockFace() == null) return;
-
-        Player player = event.getPlayer();
-        ItemStack hand = player.getInventory().getItemInMainHand();
-        if (hand.getType() != Material.SPAWNER) return;
-
-        event.setCancelled(true);
-        Block targetBlock = clicked.getRelative(event.getBlockFace());
-        if (!targetBlock.getType().isAir() && !targetBlock.isReplaceable()) {
-            player.sendActionBar(ColorUtil.component("&cلا يمكن وضع السبونر هنا."));
-            return;
-        }
-        placeFullHandStack(player, targetBlock, hand);
-    }
-
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-    public void onNormalPlace(BlockPlaceEvent event) {
-        ItemStack hand = event.getItemInHand();
-        if (hand.getType() != Material.SPAWNER) return;
-        Player player = event.getPlayer();
-        Block placed = event.getBlockPlaced();
-
-        EntityType type = readSpawnerType(hand);
-        int perItemStack = readSpawnerStack(hand);
-        int totalAmount = Math.min(
-                plugin.getConfig().getInt("spawners.max-stack-size", 64),
-                perItemStack * Math.max(1, hand.getAmount())
-        );
-
-        Bukkit.getScheduler().runTask(plugin, () -> {
-            if (placed.getState() instanceof CreatureSpawner cs) {
-                cs.setSpawnedType(type);
-                cs.update(true, false);
-            }
-        });
-
-        registerOrStack(placed, type, totalAmount);
-        player.getInventory().setItemInMainHand(null);
-        player.sendActionBar(ColorUtil.component("&aتم وضع &e" + totalAmount + "x " + formatMobName(type) + " Spawner"));
-    }
-
-    private void placeFullHandStack(Player player, Block targetBlock, ItemStack hand) {
-        EntityType type = readSpawnerType(hand);
-        int maxStack = plugin.getConfig().getInt("spawners.max-stack-size", 64);
-        int totalAmount = Math.min(maxStack, readSpawnerStack(hand) * Math.max(1, hand.getAmount()));
-
-        targetBlock.setType(Material.SPAWNER, true);
-        if (targetBlock.getState() instanceof CreatureSpawner cs) {
-            cs.setSpawnedType(type);
-            cs.update(true, false);
-        }
-
-        player.getInventory().setItemInMainHand(null);
-        registerOrStack(targetBlock, type, totalAmount);
-        player.playSound(targetBlock.getLocation(), Sound.BLOCK_STONE_PLACE, 1.0f, 1.1f);
-        player.sendActionBar(ColorUtil.component("&aتم وضع &e" + totalAmount + "x " + formatMobName(type) + " Spawner"));
     }
 
     public Material getPrimaryDrop(EntityType type) {
@@ -280,17 +238,70 @@ public final class SpawnerManager implements Listener {
         String key = locKey(loc);
         int maxStack = plugin.getConfig().getInt("spawners.max-stack-size", 64);
 
-        SmartSpawnerData created = new SmartSpawnerData(key, loc, type, Math.min(maxStack, Math.max(1, amountToAdd)), 0);
+        SmartSpawnerData existing = spawners.get(key);
+        if (existing != null) {
+            int newSize = Math.min(maxStack, existing.getStackSize() + amountToAdd);
+            existing.setStackSize(newSize);
+            updateHologram(existing);
+            save();
+            return existing;
+        }
+
+        SmartSpawnerData created = new SmartSpawnerData(key, loc, type, Math.min(maxStack, amountToAdd), 0);
         spawners.put(key, created);
         updateHologram(created);
         save();
         return created;
     }
 
+    public int getMaxStackSize() {
+        return Math.max(1, plugin.getConfig().getInt("spawners.max-stack-size", 64));
+    }
+
+    public boolean placeFullStackInstant(Player player, Block placeAt, ItemStack handItem) {
+        if (handItem == null || handItem.getType() != Material.SPAWNER) return false;
+        if (!placeAt.getType().isAir() && !placeAt.isReplaceable()) {
+            player.sendActionBar(ColorUtil.component("&cلا يمكن وضع السبونر في هذا المكان."));
+            return false;
+        }
+
+        EntityType type = readSpawnerType(handItem);
+        int perItemStack = readSpawnerStack(handItem);
+        int handCount = Math.max(1, handItem.getAmount());
+        int maxStack = getMaxStackSize();
+        int totalToPlace = Math.min(maxStack, perItemStack * handCount);
+
+        placeAt.setType(Material.SPAWNER, false);
+        if (placeAt.getState() instanceof CreatureSpawner cs) {
+            cs.setSpawnedType(type);
+            cs.update(true, false);
+        }
+
+        SmartSpawnerData data = registerOrStack(placeAt, type, totalToPlace);
+
+        if (player.getGameMode() != GameMode.CREATIVE) {
+            if (perItemStack == 1) {
+                int remaining = handCount - totalToPlace;
+                if (remaining > 0) {
+                    handItem.setAmount(remaining);
+                } else {
+                    player.getInventory().setItemInMainHand(null);
+                }
+            } else {
+                player.getInventory().setItemInMainHand(null);
+            }
+        }
+
+        player.playSound(placeAt.getLocation(), Sound.BLOCK_METAL_PLACE, 1.0f, 1.15f);
+        player.sendActionBar(ColorUtil.component("&a✔ تم وضع &b" + data.getStackSize() + "x " + formatMobName(type) + " Spawner"));
+        return true;
+    }
+
     public ItemStack breakSpawner(Block block) {
         SmartSpawnerData data = spawners.remove(locKey(block.getLocation()));
         if (data == null) return null;
         removeHologram(data);
+
         for (Map.Entry<Material, Integer> entry : data.getStoredLoot().entrySet()) {
             int rem = entry.getValue();
             while (rem > 0) {
@@ -304,22 +315,28 @@ public final class SpawnerManager implements Listener {
     }
 
     public ItemStack createSpawnerItem(EntityType type, int stackSize) {
-        String mobDisplay = formatMobName(type);
-        ItemStack item = new ItemBuilder(Material.SPAWNER)
-                .name("&b&l" + mobDisplay + " Spawner &8(&e" + stackSize + "x&8)")
-                .lore(
-                        "&7النوع: &b" + mobDisplay,
-                        "&7العدد: &e" + stackSize + "x",
-                        "&7اضغط كليك يسار على أي بلوك لوضع كامل الستاك فوراً"
-                )
-                .build();
+        EntityType safeType = type != null ? type : EntityType.ZOMBIE;
+        int safeStack = Math.max(1, stackSize);
+        String mobName = formatMobName(safeType);
+
+        ItemStack item = new ItemStack(Material.SPAWNER);
         ItemMeta meta = item.getItemMeta();
         if (meta instanceof BlockStateMeta bsm) {
-            CreatureSpawner cs = (CreatureSpawner) bsm.getBlockState();
-            cs.setSpawnedType(type);
-            bsm.setBlockState(cs);
-            bsm.getPersistentDataContainer().set(stackKey, PersistentDataType.INTEGER, Math.max(1, stackSize));
-            bsm.getPersistentDataContainer().set(typeKey, PersistentDataType.STRING, type.name());
+            if (bsm.getBlockState() instanceof CreatureSpawner cs) {
+                cs.setSpawnedType(safeType);
+                bsm.setBlockState(cs);
+            }
+            String title = safeStack > 1
+                    ? "&b&l" + safeStack + "x " + mobName + " Spawner"
+                    : "&b&l" + mobName + " Spawner";
+            bsm.displayName(ColorUtil.component(title));
+            bsm.lore(ColorUtil.componentList(List.of(
+                    "&7النوع: &b" + mobName,
+                    "&7العدد المدمج: &e" + safeStack + "x",
+                    "&7كليك يسار على بلوك لوضع الستاك بالكامل فوراً"
+            )));
+            bsm.getPersistentDataContainer().set(stackKey, PersistentDataType.INTEGER, safeStack);
+            bsm.getPersistentDataContainer().set(typeKey, PersistentDataType.STRING, safeType.name());
             item.setItemMeta(bsm);
         }
         return item;
@@ -330,7 +347,10 @@ public final class SpawnerManager implements Listener {
         ItemMeta meta = item.getItemMeta();
         String pdc = meta.getPersistentDataContainer().get(typeKey, PersistentDataType.STRING);
         if (pdc != null) {
-            try { return EntityType.valueOf(pdc); } catch (IllegalArgumentException ignored) {}
+            try {
+                return EntityType.valueOf(pdc);
+            } catch (IllegalArgumentException ignored) {
+            }
         }
         if (meta instanceof BlockStateMeta bsm && bsm.getBlockState() instanceof CreatureSpawner cs && cs.getSpawnedType() != null) {
             return cs.getSpawnedType();
@@ -344,16 +364,6 @@ public final class SpawnerManager implements Listener {
         return stack != null ? Math.max(1, stack) : 1;
     }
 
-    public String formatMobName(EntityType type) {
-        String[] parts = type.name().toLowerCase(Locale.ROOT).split("_");
-        StringBuilder sb = new StringBuilder();
-        for (String p : parts) {
-            if (!sb.isEmpty()) sb.append(' ');
-            sb.append(Character.toUpperCase(p.charAt(0))).append(p.substring(1));
-        }
-        return sb.toString();
-    }
-
     public void collectXp(Player player, SmartSpawnerData data) {
         int xp = data.getStoredXp();
         if (xp <= 0) {
@@ -365,7 +375,7 @@ public final class SpawnerManager implements Listener {
         updateHologram(data);
         save();
         player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.35f);
-        player.sendActionBar(ColorUtil.component("&aتم جمع &e" + xp + " XP"));
+        player.sendActionBar(ColorUtil.component("&a✔ تم جمع &e" + xp + " XP &aمن السبونر!"));
     }
 
     public void collectLoot(Player player, SmartSpawnerData data) {
@@ -390,7 +400,7 @@ public final class SpawnerManager implements Listener {
         updateHologram(data);
         save();
         player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.9f, 1.15f);
-        player.sendActionBar(ColorUtil.component("&aتم جمع &e" + given + " &aغرضاً"));
+        player.sendActionBar(ColorUtil.component("&a✔ تم جمع &e" + given + " &aغرضاً إلى حقيبتك!"));
     }
 
     public void sellAllLoot(Player player, SmartSpawnerData data) {
@@ -411,22 +421,26 @@ public final class SpawnerManager implements Listener {
             }
         }
         if (soldItems == 0) {
-            player.sendActionBar(ColorUtil.component("&cالغنائم المخزنة ليس لها سعر بيع محدد."));
+            player.sendActionBar(ColorUtil.component("&cالغنائم المخزنة ليس لها سعر بيع في shops.yml."));
             return;
         }
         plugin.getEconomyManager().deposit(player.getUniqueId(), totalEarned);
         updateHologram(data);
         save();
         player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.9f, 1.25f);
-        player.sendActionBar(ColorUtil.component("&aتم بيع &e" + soldItems + " &aغرضاً مقابل &e" + NumberUtil.formatMoney(totalEarned)));
+        player.sendActionBar(ColorUtil.component("&a✔ تم بيع &e" + soldItems + " &aغرضاً مقابل &e" + NumberUtil.formatMoney(totalEarned)));
     }
 
     public void refreshAllHolograms() {
-        for (SmartSpawnerData data : spawners.values()) updateHologram(data);
+        for (SmartSpawnerData data : spawners.values()) {
+            updateHologram(data);
+        }
     }
 
     public void removeAllHolograms() {
-        for (SmartSpawnerData data : spawners.values()) removeHologram(data);
+        for (SmartSpawnerData data : spawners.values()) {
+            removeHologram(data);
+        }
     }
 
     public void removeHologram(SmartSpawnerData data) {

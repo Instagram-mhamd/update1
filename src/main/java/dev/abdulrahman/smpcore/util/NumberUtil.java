@@ -2,38 +2,95 @@ package dev.abdulrahman.smpcore.util;
 
 import java.text.DecimalFormat;
 import java.util.Locale;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 public final class NumberUtil {
 
-    private static final Pattern AMOUNT_PATTERN = Pattern.compile("^(\\d+(?:\\.\\d+)?)([kmb]?)$");
-    private static final DecimalFormat EXACT_FORMAT = new DecimalFormat("#,##0.##");
+    private static final DecimalFormat DECIMAL_FORMAT = new DecimalFormat("#,##0.##");
 
-    private NumberUtil() {}
-
-    public static String formatMoney(double amount) {
-        if (amount >= 1_000_000_000.0) return "$" + EXACT_FORMAT.format(amount / 1_000_000_000.0) + "B";
-        if (amount >= 1_000_000.0) return "$" + EXACT_FORMAT.format(amount / 1_000_000.0) + "M";
-        if (amount >= 1_000.0) return "$" + EXACT_FORMAT.format(amount / 1_000.0) + "K";
-        return "$" + EXACT_FORMAT.format(amount);
+    private NumberUtil() {
     }
 
-    public static String formatExact(double amount) {
-        return "$" + EXACT_FORMAT.format(amount);
+    public static String formatCompact(double value) {
+        if (Double.isNaN(value) || Double.isInfinite(value)) {
+            return "0";
+        }
+        boolean negative = value < 0;
+        double abs = Math.abs(value);
+        String formatted;
+        if (abs >= 1_000_000_000_000.0) {
+            formatted = trimZero(abs / 1_000_000_000_000.0) + "T";
+        } else if (abs >= 1_000_000_000.0) {
+            formatted = trimZero(abs / 1_000_000_000.0) + "B";
+        } else if (abs >= 1_000_000.0) {
+            formatted = trimZero(abs / 1_000_000.0) + "M";
+        } else if (abs >= 1_000.0) {
+            formatted = trimZero(abs / 1_000.0) + "K";
+        } else {
+            formatted = trimZero(abs);
+        }
+        return negative ? "-" + formatted : formatted;
     }
 
-    public static double parseAmount(String raw) {
-        if (raw == null) return Double.NaN;
-        String clean = raw.trim().toLowerCase(Locale.ROOT).replace("$", "").replace(",", "").replace(" ", "");
-        Matcher m = AMOUNT_PATTERN.matcher(clean);
-        if (!m.matches()) return Double.NaN;
-        double base = Double.parseDouble(m.group(1));
-        return switch (m.group(2)) {
-            case "k" -> base * 1_000.0;
-            case "m" -> base * 1_000_000.0;
-            case "b" -> base * 1_000_000_000.0;
-            default -> base;
-        };
+    public static String formatMoney(double value) {
+        return "$" + formatCompact(value);
+    }
+
+    public static String formatExact(double value) {
+        return "$" + DECIMAL_FORMAT.format(value);
+    }
+
+    private static String trimZero(double val) {
+        String s = String.format(Locale.US, "%.2f", val);
+        if (s.contains(".")) {
+            s = s.replaceAll("0+$", "").replaceAll("\\.$", "");
+        }
+        return s;
+    }
+
+    /**
+     * Parses compact numbers like 10k, 1.5m, 5b, 2t, $10k, or plain numbers.
+     * Returns Double.NaN if invalid or negative.
+     */
+    public static double parseAmount(String input) {
+        if (input == null) {
+            return Double.NaN;
+        }
+        String clean = input.trim()
+                .replace("$", "")
+                .replace(",", "")
+                .replace(" ", "")
+                .toLowerCase(Locale.ROOT);
+        if (clean.isEmpty()) {
+            return Double.NaN;
+        }
+
+        double multiplier = 1.0;
+        char last = clean.charAt(clean.length() - 1);
+        if (last == 'k') {
+            multiplier = 1_000.0;
+            clean = clean.substring(0, clean.length() - 1);
+        } else if (last == 'm') {
+            multiplier = 1_000_000.0;
+            clean = clean.substring(0, clean.length() - 1);
+        } else if (last == 'b') {
+            multiplier = 1_000_000_000.0;
+            clean = clean.substring(0, clean.length() - 1);
+        } else if (last == 't') {
+            multiplier = 1_000_000_000_000.0;
+            clean = clean.substring(0, clean.length() - 1);
+        }
+
+        if (clean.isEmpty()) {
+            return Double.NaN;
+        }
+        try {
+            double base = Double.parseDouble(clean);
+            if (base < 0 || Double.isNaN(base) || Double.isInfinite(base)) {
+                return Double.NaN;
+            }
+            return base * multiplier;
+        } catch (NumberFormatException ex) {
+            return Double.NaN;
+        }
     }
 }

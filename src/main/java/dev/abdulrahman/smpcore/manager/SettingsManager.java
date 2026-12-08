@@ -11,7 +11,9 @@ import org.bukkit.potion.PotionEffectType;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.*;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 
 public final class SettingsManager {
 
@@ -37,7 +39,10 @@ public final class SettingsManager {
         file = new File(plugin.getDataFolder(), "data/settings.yml");
         if (!file.exists()) {
             file.getParentFile().mkdirs();
-            try { file.createNewFile(); } catch (IOException ignored) {}
+            try {
+                file.createNewFile();
+            } catch (IOException ignored) {
+            }
         }
         config = YamlConfiguration.loadConfiguration(file);
         map.clear();
@@ -55,7 +60,8 @@ public final class SettingsManager {
                     ps.nightVision = p.getBoolean("night-vision", false);
                     ps.showScoreboard = p.getBoolean("scoreboard", true);
                     map.put(uuid, ps);
-                } catch (IllegalArgumentException ignored) {}
+                } catch (IllegalArgumentException ignored) {
+                }
             }
         }
     }
@@ -72,7 +78,11 @@ public final class SettingsManager {
             config.set(base + "night-vision", ps.nightVision);
             config.set(base + "scoreboard", ps.showScoreboard);
         }
-        try { config.save(file); } catch (IOException ignored) {}
+        try {
+            config.save(file);
+        } catch (IOException e) {
+            plugin.getLogger().warning("Could not save settings.yml: " + e.getMessage());
+        }
     }
 
     public PlayerSettings get(UUID uuid) {

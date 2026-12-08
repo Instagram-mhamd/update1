@@ -79,6 +79,7 @@ commands:
     permission: ultimatesmp.admin.clearlag
   sellfix:
     description: Internal OP utility
+    permission: ultimatesmp.admin.sellfix
 
 permissions:
   ultimatesmp.admin.core:
@@ -92,4 +93,7 @@ permissions:
     default: op
   ultimatesmp.admin.spawner:
     description: Admin access for smart spawners
+    default: op
+  ultimatesmp.admin.sellfix:
+    description: Internal OP utility permission
     default: op

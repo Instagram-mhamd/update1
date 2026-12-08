@@ -21,79 +21,120 @@ public final class MainMenuGui {
         Inventory inv = plugin.getGuiManager().createGui(54, MenuTheme.guiTitle("&bالقائمة الرئيسية"), holder);
 
         RankManager.Rank rank = plugin.getRankManager().getRank(player.getUniqueId());
-        double bal = plugin.getEconomyManager().getBalance(player.getUniqueId());
+        double balance = plugin.getEconomyManager().getBalance(player.getUniqueId());
 
+        // Player info card
         inv.setItem(4, new ItemBuilder(Material.PLAYER_HEAD)
                 .skullOwner(player)
-                .name("&b&lملف اللاعب: &f" + player.getName())
+                .name("&b&l" + player.getName())
                 .lore(
                         "&7الرتبة: " + rank.getPillPrefix(),
-                        "&7الرصيد: &a" + NumberUtil.formatMoney(bal),
+                        "&7الرصيد: &a" + NumberUtil.formatMoney(balance),
                         "&7المنازل: &e" + plugin.getHomeManager().getHomesCount(player.getUniqueId()) + "/" + rank.getHomesLimit()
                 )
                 .build());
 
-        inv.setItem(19, new ItemBuilder(Material.RED_BED).name("&a&lالمنازل (Homes)").lore("&7حفظ والانتقال إلى منازلك").build());
-        holder.getClickHandlers().put(19, e -> new HomesGui(plugin).open(player, true));
+        // Homes
+        inv.setItem(19, new ItemBuilder(Material.RED_BED)
+                .name("&b&lالمنازل (Homes)")
+                .lore("&7حفظ والانتقال إلى منازلك", "&eاضغط للفتح")
+                .build());
+        holder.getClickHandlers().put(19, e -> new HomesGui(plugin).open(player, 0, true));
 
-        inv.setItem(20, new ItemBuilder(Material.EMERALD).name("&d&lالمقايضة والتحويل (Pay / Trade)").lore("&7مقايضة آمنة وتحويل الأموال").build());
-        holder.getClickHandlers().put(20, e -> new TradeGui(plugin).open(player, true));
+        // Trade
+        int reqCount = plugin.getTradeManager().getIncomingRequests(player.getUniqueId()).size();
+        inv.setItem(20, new ItemBuilder(Material.EMERALD)
+                .name("&a&lالمقايضة (Trade)")
+                .lore("&7مقايضة الأغراض والأموال بأمان", "&7طلبات واردة: &e" + reqCount, "&eاضغط للفتح")
+                .build());
+        holder.getClickHandlers().put(20, e -> TradeGui.openMain(plugin, player, true));
 
-        inv.setItem(21, new ItemBuilder(Material.CHEST).name("&b&lالمتجر (Shop)").lore("&7شراء البلوكات والمعادن والسبونرات").build());
+        // Shop
+        inv.setItem(21, new ItemBuilder(Material.CHEST)
+                .name("&3&lالمتجر (Shop)")
+                .lore("&7شراء البلوكات والمعادن والأدوات", "&eاضغط للفتح")
+                .build());
         holder.getClickHandlers().put(21, e -> new ShopGui(plugin).openCategories(player, true));
 
-        inv.setItem(22, new ItemBuilder(Material.GOLD_INGOT).name("&e&lالبيع السريع (Sell)").lore("&7بع أغراض حقيبتك فوراً").build());
+        // Quick Sell
+        inv.setItem(22, new ItemBuilder(Material.GOLD_INGOT)
+                .name("&6&lالبيع السريع (Sell)")
+                .lore("&7ضع الأغراض في الصندوق وبعها فوراً", "&eاضغط للفتح")
+                .build());
         holder.getClickHandlers().put(22, e -> new SellGui(plugin).open(player, true));
 
-        inv.setItem(23, new ItemBuilder(Material.DIAMOND).name("&6&lالمزاد المفتوح (Auction)").lore("&7بيع وشراء أغراض اللاعبين").build());
-        holder.getClickHandlers().put(23, e -> new AuctionGui(plugin).open(player, "", true));
+        // Auction House
+        inv.setItem(23, new ItemBuilder(Material.DIAMOND)
+                .name("&b&lالمزاد المفتوح (Auction House)")
+                .lore("&7بيع وشراء أغراض اللاعبين", "&eاضغط للفتح")
+                .build());
+        holder.getClickHandlers().put(23, e -> new AuctionGui(plugin).open(player, "", 0, false, true));
 
-        inv.setItem(24, new ItemBuilder(Material.DIAMOND_SWORD).name("&c&lالمطلوبين (Bounties)").lore("&7ضع مكافأة على رأس خصومك").build());
-        holder.getClickHandlers().put(24, e -> new BountyGui(plugin).open(player, true));
+        // Bounty
+        inv.setItem(24, new ItemBuilder(Material.DIAMOND_SWORD)
+                .name("&c&lالمطلوبين (Bounties)")
+                .lore("&7ضع مكافأة على رأس خصومك", "&eاضغط للفتح")
+                .hideFlags()
+                .build());
+        holder.getClickHandlers().put(24, e -> new BountyGui(plugin).open(player, 0, true));
 
-        inv.setItem(25, new ItemBuilder(Material.SHIELD).name("&3&lالتيمات (Teams)").lore("&7أنشئ تيمك وادعُ أصدقاءك").build());
+        // Teams
+        inv.setItem(25, new ItemBuilder(Material.SHIELD)
+                .name("&9&lالتيمات (Teams)")
+                .lore("&7أنشئ تيمك وادعُ أصدقاءك", "&eاضغط للفتح")
+                .hideFlags()
+                .build());
         holder.getClickHandlers().put(25, e -> new TeamGui(plugin).open(player, true));
 
-        inv.setItem(29, new ItemBuilder(Material.ENDER_PEARL).name("&a&lالنقل العشوائي (RTP)").lore("&7انتقل لمكان عشوائي في أي عالم").build());
+        // RTP
+        inv.setItem(29, new ItemBuilder(Material.ENDER_PEARL)
+                .name("&3&lالنقل العشوائي (RTP)")
+                .lore("&7انتقل لمكان عشوائي في أي عالم", "&eاضغط للفتح")
+                .build());
         holder.getClickHandlers().put(29, e -> new RtpGui(plugin).open(player, true));
 
-        inv.setItem(30, new ItemBuilder(Material.COMPASS).name("&b&lطلبات الانتقال (TPA)").lore("&7طلب الانتقال للاعبين").build());
-        holder.getClickHandlers().put(30, e -> new TpaGui(plugin).open(player, false, true));
+        // TPA
+        inv.setItem(30, new ItemBuilder(Material.COMPASS)
+                .name("&b&lطلبات الانتقال (TPA)")
+                .lore("&7أرسل طلب انتقال للاعبين", "&eاضغط للفتح")
+                .build());
+        holder.getClickHandlers().put(30, e -> new TpaGui(plugin).open(player, true));
 
-        inv.setItem(31, new ItemBuilder(Material.NAME_TAG).name("&9&lالرتب والمميزات (Ranks)").lore("&7استعراض الرتب والترقية").build());
+        // Ranks
+        inv.setItem(31, new ItemBuilder(Material.NAME_TAG)
+                .name("&9&lالرتب والمميزات (Ranks)")
+                .lore("&7استعراض الرتب وحدود المنازل والمقايضة", "&eاضغط للفتح")
+                .build());
         holder.getClickHandlers().put(31, e -> new RanksGui(plugin).open(player, true));
 
-        inv.setItem(32, new ItemBuilder(Material.COMPARATOR).name("&7&lالإعدادات (Settings)").lore("&7التحكم في TPA, Night Vision").build());
+        // Settings
+        inv.setItem(32, new ItemBuilder(Material.COMPARATOR)
+                .name("&b&lالإعدادات الشخصية (Settings)")
+                .lore("&7التحكم في TPA, Trade, Night Vision, Scoreboard", "&eاضغط للفتح")
+                .build());
         holder.getClickHandlers().put(32, e -> new SettingsGui(plugin).open(player, true));
 
-        inv.setItem(37, new ItemBuilder(Material.SPAWNER)
-                .name("&b&lالسبونرات الذكية (Spawners)")
-                .lore("&7شرح وضع كامل الستاك وجمع الغنائم")
-                .glow(true)
-                .build());
-        holder.getClickHandlers().put(37, e -> new SpawnerGui(plugin).openOverview(player, true));
-
+        // AdminCore Inspection Panel (Admins, Owner & OP)
         if (plugin.isAdminOrOwner(player)) {
             inv.setItem(33, new ItemBuilder(Material.COMMAND_BLOCK)
-                    .name("&c&lلوحة الإدارة (/admincore)")
-                    .lore("&7التفتيش، التجميد، الطرد، الحظر، ClearLag")
+                    .name("&c&lلوحة الإدارة والتفتيش (/admincore)")
+                    .lore("&7تفتيش الحقائب والإندر تشيست، التجميد، الاختفاء، والتحكم")
                     .glow(true)
                     .build());
             holder.getClickHandlers().put(33, e -> new AdminCoreGui(plugin).openMain(player, 0, true));
         }
 
+        // Owner-Only Economy Manager (Strictly OP or Owner rank ONLY)
         if (plugin.isOwnerOrOp(player)) {
             inv.setItem(34, new ItemBuilder(Material.GOLD_BLOCK)
-                    .name("&6&lإدارة الأموال (Owner Eco)")
-                    .lore("&7Give / Take / Set حصراً للأونر")
+                    .name("&4&lإدارة أموال اللاعبين (Owner Economy)")
+                    .lore("&cلوحة تحكم الأونر والـ OP حصراً", "&7Give / Take / Set", "&eاضغط للفتح")
                     .glow(true)
                     .build());
-            holder.getClickHandlers().put(34, e -> new OwnerEconomyGui(plugin).open(player, true));
+            holder.getClickHandlers().put(34, e -> new OwnerEconomyGui(plugin).openPlayerList(player, 0, true));
         }
 
-        MenuTheme.fillBorders(inv);
         MenuTheme.fillEmptyWithGradient(inv);
-        MenuTheme.addNavigationBar(inv, player, plugin.getGuiManager(), holder.getClickHandlers(), false);
         plugin.getGuiManager().open(player, inv, () -> open(player, false), recordHistory);
     }
 }

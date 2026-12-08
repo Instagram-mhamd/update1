@@ -2,7 +2,10 @@ package dev.abdulrahman.smpcore.gui;
 
 import dev.abdulrahman.smpcore.SMPCorePlugin;
 import dev.abdulrahman.smpcore.util.ItemBuilder;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.World;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 
@@ -16,34 +19,34 @@ public final class RtpGui {
 
     public void open(Player player, boolean recordHistory) {
         GuiManager.CustomGuiHolder holder = new GuiManager.CustomGuiHolder();
-        Inventory inv = plugin.getGuiManager().createGui(27, MenuTheme.guiTitle("&aالنقل العشوائي (RTP)"), holder);
+        Inventory inv = plugin.getGuiManager().createGui(36, MenuTheme.guiTitle("&3النقل العشوائي"), holder);
 
-        inv.setItem(11, new ItemBuilder(Material.GRASS_BLOCK)
-                .name("&aالعالم العادي (Overworld)")
-                .lore("&7اضغط للانتقال العشوائي")
-                .build());
-        holder.getClickHandlers().put(11, e -> {
-            player.closeInventory();
-            plugin.getTeleportManager().randomTeleport(player, plugin.getConfig().getString("rtp.worlds.overworld.world-name", "world"));
-        });
+        ConfigurationSection worldsSec = plugin.getConfig().getConfigurationSection("rtp.worlds");
+        int[] slots = {11, 13, 15};
+        int idx = 0;
 
-        inv.setItem(13, new ItemBuilder(Material.NETHERRACK)
-                .name("&cالنذر (Nether)")
-                .lore("&7اضغط للانتقال العشوائي")
-                .build());
-        holder.getClickHandlers().put(13, e -> {
-            player.closeInventory();
-            plugin.getTeleportManager().randomTeleport(player, plugin.getConfig().getString("rtp.worlds.nether.world-name", "world_nether"));
-        });
+        if (worldsSec != null) {
+            for (String key : worldsSec.getKeys(false)) {
+                if (idx >= slots.length) break;
+                ConfigurationSection w = worldsSec.getConfigurationSection(key);
+                if (w == null) continue;
+                String worldName = w.getString("world-name", "world");
+                String display = w.getString("display-name", "&b" + worldName);
+                Material mat = Material.matchMaterial(w.getString("material", "GRASS_BLOCK"));
+                if (mat == null) mat = Material.GRASS_BLOCK;
 
-        inv.setItem(15, new ItemBuilder(Material.END_STONE)
-                .name("&dالإند (The End)")
-                .lore("&7اضغط للانتقال العشوائي")
-                .build());
-        holder.getClickHandlers().put(15, e -> {
-            player.closeInventory();
-            plugin.getTeleportManager().randomTeleport(player, plugin.getConfig().getString("rtp.worlds.end.world-name", "world_the_end"));
-        });
+                int slot = slots[idx++];
+                inv.setItem(slot, new ItemBuilder(mat)
+                        .name(display)
+                        .lore("&7اضغط للانتقال العشوائي", "&eعد تنازلي 5 ثوانٍ بدون حركة")
+                        .build());
+                holder.getClickHandlers().put(slot, e -> {
+                    player.closeInventory();
+                    World targetWorld = Bukkit.getWorld(worldName);
+                    plugin.getTeleportManager().startRtp(player, targetWorld, display);
+                });
+            }
+        }
 
         MenuTheme.fillEmptyWithGradient(inv);
         MenuTheme.addNavigationBar(inv, player, plugin.getGuiManager(), holder.getClickHandlers(), true);

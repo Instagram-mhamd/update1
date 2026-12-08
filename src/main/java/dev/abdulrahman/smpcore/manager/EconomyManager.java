@@ -6,11 +6,12 @@ import org.bukkit.OfflinePlayer;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
-import org.bukkit.entity.Player;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.*;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 
 public final class EconomyManager {
 
@@ -28,7 +29,10 @@ public final class EconomyManager {
         file = new File(plugin.getDataFolder(), "data/economy.yml");
         if (!file.exists()) {
             file.getParentFile().mkdirs();
-            try { file.createNewFile(); } catch (IOException ignored) {}
+            try {
+                file.createNewFile();
+            } catch (IOException ignored) {
+            }
         }
         config = YamlConfiguration.loadConfiguration(file);
         balances.clear();
@@ -36,8 +40,9 @@ public final class EconomyManager {
         if (sec != null) {
             for (String key : sec.getKeys(false)) {
                 try {
-                    balances.put(UUID.fromString(key), sec.getDouble(key, 0.0));
-                } catch (IllegalArgumentException ignored) {}
+                    balances.put(UUID.fromString(key), sec.getDouble(key, getStartingBalance()));
+                } catch (IllegalArgumentException ignored) {
+                }
             }
         }
     }
@@ -45,19 +50,41 @@ public final class EconomyManager {
     public void save() {
         if (config == null || file == null) return;
         config.set("balances", null);
-        for (Map.Entry<UUID, Double> e : balances.entrySet()) {
-            config.set("balances." + e.getKey(), e.getValue());
+        for (Map.Entry<UUID, Double> entry : balances.entrySet()) {
+            config.set("balances." + entry.getKey(), entry.getValue());
         }
-        try { config.save(file); } catch (IOException ignored) {}
+        try {
+            config.save(file);
+        } catch (IOException e) {
+            plugin.getLogger().warning("Could not save economy.yml: " + e.getMessage());
+        }
+    }
+
+    public double getStartingBalance() {
+        return plugin.getConfig().getDouble("economy.starting-balance", 1000.0);
+    }
+
+    public boolean hasAccount(UUID uuid) {
+        return balances.containsKey(uuid);
+    }
+
+    public void createAccount(UUID uuid) {
+        if (!balances.containsKey(uuid)) {
+            balances.put(uuid, getStartingBalance());
+        }
     }
 
     public double getBalance(UUID uuid) {
-        return balances.computeIfAbsent(uuid, k -> plugin.getConfig().getDouble("economy.starting-balance", 1000.0));
+        return balances.computeIfAbsent(uuid, k -> getStartingBalance());
+    }
+
+    public boolean has(UUID uuid, double amount) {
+        if (amount < 0) return false;
+        return getBalance(uuid) >= amount;
     }
 
     public void setBalance(UUID uuid, double amount) {
         balances.put(uuid, Math.max(0.0, amount));
-        save();
     }
 
     public void deposit(UUID uuid, double amount) {
@@ -67,19 +94,21 @@ public final class EconomyManager {
 
     public boolean withdraw(UUID uuid, double amount) {
         if (amount < 0) return false;
-        double cur = getBalance(uuid);
-        if (cur < amount) return false;
-        setBalance(uuid, cur - amount);
+        double current = getBalance(uuid);
+        if (current < amount) return false;
+        setBalance(uuid, current - amount);
         return true;
     }
 
     public OfflinePlayer findPlayerByName(String name) {
         if (name == null || name.isBlank()) return null;
-        Player online = Bukkit.getPlayerExact(name);
+        var online = Bukkit.getPlayerExact(name);
         if (online != null) return online;
-        for (OfflinePlayer op : Bukkit.getOfflinePlayers()) {
-            if (op.getName() != null && op.getName().equalsIgnoreCase(name)) return op;
+        for (OfflinePlayer offline : Bukkit.getOfflinePlayers()) {
+            if (offline.getName() != null && offline.getName().equalsIgnoreCase(name)) {
+                return offline;
+            }
         }
-        return null;
+        return Bukkit.getOfflinePlayer(name);
     }
 }

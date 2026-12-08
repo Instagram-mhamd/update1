@@ -116,11 +116,11 @@ public final class ScoreboardManager {
 
     private String formatBoldRank(String rankId) {
         return switch (rankId.toLowerCase(Locale.ROOT)) {
-            case "owner" -> "<gradient:#f59e0b:#fde047><bold>OWNER</bold></gradient>";
-            case "admin" -> "<gradient:#ef4444:#f97316><bold>ADMIN</bold></gradient>";
-            case "mvp" -> "<aqua><bold>MVP</bold></aqua>";
-            case "vip" -> "<green><bold>VIP</bold></green>";
-            default -> "<gray><bold>MEMBER</bold></gray>";
+            case "owner" -> "<dark_gray>▌</dark_gray><gradient:#f59e0b:#fde047><bold> OWNER </bold></gradient><dark_gray>▐</dark_gray>";
+            case "admin" -> "<dark_gray>▌</dark_gray><gradient:#ef4444:#f97316><bold> ADMIN </bold></gradient><dark_gray>▐</dark_gray>";
+            case "mvp" -> "<blue>▌</blue><aqua><bold> MVP </bold></aqua><blue>▐</blue>";
+            case "vip" -> "<dark_aqua>▌</dark_aqua><green><bold> VIP </bold></green><dark_aqua>▐</dark_aqua>";
+            default -> "<dark_gray>▌</dark_gray><gray><bold> MEMBER </bold></gray><dark_gray>▐</dark_gray>";
         };
     }
 

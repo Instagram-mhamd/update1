@@ -15,6 +15,31 @@ public final class SpawnerGui {
         this.plugin = plugin;
     }
 
+    public void openOverview(Player player, boolean recordHistory) {
+        GuiManager.CustomGuiHolder holder = new GuiManager.CustomGuiHolder();
+        Inventory inv = plugin.getGuiManager().createGui(27, MenuTheme.guiTitle("&bالسبونرات الذكية"), holder);
+
+        inv.setItem(11, new ItemBuilder(Material.SPAWNER)
+                .name("&b&lوضع كامل الستاك فوراً (Left-Click)")
+                .lore(
+                        "&7أمسك ستاك سبونرات بيدك واضغط &eكليك يسار &7على أي بلوك",
+                        "&7سيتم وضع كامل الستاك دفعة واحدة مع الهولوجرام!"
+                )
+                .glow(true)
+                .build());
+
+        inv.setItem(15, new ItemBuilder(Material.CHEST)
+                .name("&a&lفتح متجر السبونرات")
+                .lore("&7اضغط للانتقال إلى المتجر لشراء السبونرات")
+                .build());
+        holder.getClickHandlers().put(15, e -> new ShopGui(plugin).openCategories(player, true));
+
+        MenuTheme.fillBorders(inv);
+        MenuTheme.fillEmptyWithGradient(inv);
+        MenuTheme.addNavigationBar(inv, player, plugin.getGuiManager(), holder.getClickHandlers(), true);
+        plugin.getGuiManager().open(player, inv, () -> openOverview(player, false), recordHistory);
+    }
+
     public void open(Player player, SpawnerManager.SmartSpawnerData data, boolean recordHistory) {
         GuiManager.CustomGuiHolder holder = new GuiManager.CustomGuiHolder();
         String mobName = plugin.getSpawnerManager().formatMobName(data.getEntityType());

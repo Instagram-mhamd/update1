@@ -20,13 +20,19 @@ public final class MenuTheme {
         return ColorUtil.component("&0&lDEV ABDULRAHMAN &8| " + title);
     }
 
-    public static ItemStack gradientPane(int col) {
-        Material mat = switch (col % 4) {
-            case 0 -> Material.BLACK_STAINED_GLASS_PANE;
-            case 1 -> Material.GRAY_STAINED_GLASS_PANE;
-            case 2 -> Material.CYAN_STAINED_GLASS_PANE;
-            default -> Material.LIGHT_BLUE_STAINED_GLASS_PANE;
-        };
+    public static ItemStack gradientPane(int slot) {
+        int col = slot % 9;
+        int row = slot / 9;
+        Material mat;
+        if (col == 0 || col == 8) {
+            mat = (row % 2 == 0) ? Material.BLUE_STAINED_GLASS_PANE : Material.PURPLE_STAINED_GLASS_PANE;
+        } else if (col == 1 || col == 7) {
+            mat = Material.BLUE_STAINED_GLASS_PANE;
+        } else if (col == 2 || col == 6) {
+            mat = Material.LIGHT_BLUE_STAINED_GLASS_PANE;
+        } else {
+            mat = Material.CYAN_STAINED_GLASS_PANE;
+        }
         return new ItemBuilder(mat).name(" ").build();
     }
 
@@ -38,7 +44,7 @@ public final class MenuTheme {
             int c = i % 9;
             if (r == 0 || r == rows - 1 || c == 0 || c == 8) {
                 if (isEmpty(inv.getItem(i))) {
-                    inv.setItem(i, gradientPane(c));
+                    inv.setItem(i, gradientPane(i));
                 }
             }
         }
@@ -47,7 +53,7 @@ public final class MenuTheme {
     public static void fillEmptyWithGradient(Inventory inv) {
         for (int i = 0; i < inv.getSize(); i++) {
             if (isEmpty(inv.getItem(i))) {
-                inv.setItem(i, new ItemBuilder(Material.BLACK_STAINED_GLASS_PANE).name(" ").build());
+                inv.setItem(i, gradientPane(i));
             }
         }
     }

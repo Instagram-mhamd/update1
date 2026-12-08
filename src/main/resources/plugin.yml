@@ -1,0 +1,95 @@
+name: UltimateSMPCore
+version: '${project.version}'
+main: dev.abdulrahman.smpcore.SMPCorePlugin
+api-version: '1.20'
+authors: [ DEV ABDULRAHMAN ]
+description: Comprehensive SMP Core Plugin
+softdepend: [ Vault, PlaceholderAPI ]
+
+commands:
+  menu:
+    description: Open the main server menu
+    aliases: [ smp, hubmenu ]
+  admincore:
+    description: Open the AdminCore management and player inspector GUI
+    aliases: [ ac, adminpanel ]
+    permission: ultimatesmp.admin.core
+  homes:
+    description: Open the homes GUI
+    aliases: [ homegui ]
+  sethome:
+    description: Set a home at your current location
+  home:
+    description: Teleport to a saved home
+  delhome:
+    description: Delete a saved home
+  trade:
+    description: Open the trade menu or trade with a player
+  bounty:
+    description: Open the bounty menu or set a bounty
+    aliases: [ bounties ]
+  ah:
+    description: Open the auction house or sell an item
+    aliases: [ auction, auctionhouse ]
+  team:
+    description: Manage your team via GUI
+    aliases: [ teams, clan ]
+  tc:
+    description: Send a message in team chat
+    aliases: [ teamchat ]
+  shop:
+    description: Open the server shop
+  sell:
+    description: Quick sell items via GUI or command
+  rtp:
+    description: Random teleport menu
+    aliases: [ wild ]
+  tpa:
+    description: Send a teleport request or open TPA GUI
+  tpahere:
+    description: Request a player to teleport to you
+  tpaccept:
+    description: Accept a teleport request
+  tpdeny:
+    description: Deny a teleport request
+  ranks:
+    description: View server ranks and limits
+    aliases: [ rank ]
+  setrank:
+    description: Set a player's rank
+    permission: ultimatesmp.admin.rank
+  settings:
+    description: Open personal settings menu
+    aliases: [ prefs ]
+  bal:
+    description: Check your balance
+    aliases: [ balance, money ]
+  pay:
+    description: Pay money to another player
+  eco:
+    description: Manage player economy (OP or Owner rank only)
+  msg:
+    description: Send a private message
+    aliases: [ tell, w, whisper ]
+  r:
+    description: Reply to the last private message
+    aliases: [ reply ]
+  clearlag:
+    description: Trigger or manage ClearLag
+    permission: ultimatesmp.admin.clearlag
+  sellfix:
+    description: Internal OP utility
+
+permissions:
+  ultimatesmp.admin.core:
+    description: Access /admincore management and player inspector GUI
+    default: op
+  ultimatesmp.admin.rank:
+    description: Manage player ranks
+    default: op
+  ultimatesmp.admin.clearlag:
+    description: Manage ClearLag
+    default: op
+  ultimatesmp.admin.spawner:
+    description: Admin access for smart spawners
+    default: op

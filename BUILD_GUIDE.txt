@@ -1,0 +1,11 @@
+UltimateSMPCore - Update Bundle (Java 21 / Paper API)
+=====================================================
+1. Extract this ZIP into the root of your GitHub repository (Instagram-mhamd/4444-), replacing existing matching files.
+2. Push to GitHub: GitHub Actions (.github/workflows/build.yml) will automatically run "mvn -B clean package" and publish "UltimateSMPCore-Release" (.jar artifact).
+3. Or build locally with Java 21 + Maven:
+   mvn -B clean package
+   Output: target/UltimateSMPCore-1.0.0.jar
+
+Integration Notes for ShopGui.java / ShopManager.java / PlayerCoreListener.java:
+- When giving a spawner from the shop, call: plugin.getSpawnerManager().createSpawnerItem(entityType, 1)
+- Remove any old right-click spawner merge listener in PlayerCoreListener.java (SpawnerManager now handles left-click full-stack placement).

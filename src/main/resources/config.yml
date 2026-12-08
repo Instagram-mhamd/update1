@@ -1,0 +1,73 @@
+# ========================================================
+# Server Core Configuration - DEV ABDULRAHMAN
+# ========================================================
+
+prefix: "&0&lDEV ABDULRAHMAN &8» "
+server-ip: "play.smp.net"
+
+economy:
+  starting-balance: 1000.0
+  currency-symbol: "$"
+
+homes:
+  teleport-delay-seconds: 3
+
+trade:
+  confirm-countdown-seconds: 3
+  request-expire-seconds: 60
+
+bounty:
+  min-amount: 100.0
+
+auction:
+  max-listings-per-player: 10
+  listing-duration-hours: 48
+  min-price: 10.0
+
+rtp:
+  countdown-seconds: 5
+  min-radius: 500
+  max-radius: 5000
+  cooldown-seconds: 30
+  worlds:
+    overworld:
+      world-name: "world"
+      display-name: "&aالعالم العادي (Overworld)"
+      material: "GRASS_BLOCK"
+    nether:
+      world-name: "world_nether"
+      display-name: "&cالنذر (Nether)"
+      material: "NETHERRACK"
+    end:
+      world-name: "world_the_end"
+      display-name: "&dالإند (The End)"
+      material: "END_STONE"
+
+spawners:
+  max-stack-size: 64
+  virtual-tick-interval-seconds: 5
+  xp-per-mob: 12
+  max-stored-items: 540
+
+clearlag:
+  enabled: false
+  interval-seconds: 300
+  warn-at-seconds: []
+
+scoreboard:
+  enabled: true
+  title: "&0&lDEV ABDULRAHMAN"
+  update-interval-ticks: 20
+
+tablist:
+  enabled: true
+  header:
+    - ""
+    - "&0&lDEV ABDULRAHMAN"
+    - "&7Welcome to Survival SMP"
+    - ""
+  footer:
+    - ""
+    - "&bOnline: &f%online% &8| &bPing: &f%ping%ms &8| &bRAM: &f%ram%"
+    - "&bRank: %rank% &8| &bTeam: &f%team%"
+    - ""

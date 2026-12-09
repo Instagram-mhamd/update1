@@ -94,18 +94,13 @@ public final class HomesGui {
                     plugin.getHomeManager().startTeleportCountdown(player, saved, "المنزل #" + homeNum);
                 });
 
-                // LIME_DYE directly beneath active bed for deletion
+                // LIME_DYE directly beneath active bed for deletion (opens confirmation GUI)
                 inv.setItem(dyeSlot, new ItemBuilder(Material.LIME_DYE)
                         .name("&aمنزل مفعل - اضغط لحذف المنزل (Delete Home)")
-                        .lore("&cسيتم حذف المنزل #" + homeNum + " وتعود الخانة فارغة")
+                        .lore("&eسيتم فتح شاشة تأكيد قبل حذف المنزل #" + homeNum)
                         .build());
 
-                holder.getClickHandlers().put(dyeSlot, e -> {
-                    plugin.getHomeManager().deleteSlotHome(player.getUniqueId(), homeNum);
-                    player.playSound(player.getLocation(), Sound.ENTITY_ITEM_BREAK, 0.8f, 1.1f);
-                    player.sendMessage(ColorUtil.component(ColorUtil.PREFIX + "&eتم حذف المنزل #" + homeNum + "."));
-                    open(player, safePage, false);
-                });
+                holder.getClickHandlers().put(dyeSlot, e -> openDeleteConfirm(player, homeNum, safePage, saved, true));
             }
         }
 
@@ -120,5 +115,45 @@ public final class HomesGui {
 
         MenuTheme.addNavigationBar(inv, player, plugin.getGuiManager(), holder.getClickHandlers(), true);
         plugin.getGuiManager().open(player, inv, () -> open(player, safePage, false), recordHistory);
+    }
+
+    private void openDeleteConfirm(Player player, int homeNum, int returnPage, Location saved, boolean recordHistory) {
+        GuiManager.CustomGuiHolder holder = new GuiManager.CustomGuiHolder();
+        Inventory inv = plugin.getGuiManager().createGui(
+                27,
+                MenuTheme.guiTitle("&cتأكيد حذف المنزل #" + homeNum),
+                holder
+        );
+
+        inv.setItem(11, new ItemBuilder(Material.EMERALD_BLOCK)
+                .name("&a&lتأكيد حذف المنزل #" + homeNum)
+                .lore("&cتحذير: سيتم حذف هذا المنزل نهائياً!")
+                .glow(true)
+                .build());
+        holder.getClickHandlers().put(11, e -> {
+            plugin.getHomeManager().deleteSlotHome(player.getUniqueId(), homeNum);
+            player.playSound(player.getLocation(), Sound.ENTITY_ITEM_BREAK, 0.8f, 1.1f);
+            player.sendMessage(ColorUtil.component(ColorUtil.PREFIX + "&eتم حذف المنزل #" + homeNum + "."));
+            open(player, returnPage, false);
+        });
+
+        String worldName = (saved != null && saved.getWorld() != null) ? saved.getWorld().getName() : "world";
+        String coords = saved != null
+                ? saved.getBlockX() + ", " + saved.getBlockY() + ", " + saved.getBlockZ()
+                : "-";
+        inv.setItem(13, new ItemBuilder(Material.LIME_BED)
+                .name("&e&lالمنزل #" + homeNum)
+                .lore("&7العالم: &b" + worldName, "&7الإحداثيات: &f" + coords)
+                .build());
+
+        inv.setItem(15, new ItemBuilder(Material.REDSTONE_BLOCK)
+                .name("&c&lإلغاء (Cancel)")
+                .lore("&7الرجوع بدون حذف المنزل")
+                .build());
+        holder.getClickHandlers().put(15, e -> open(player, returnPage, false));
+
+        MenuTheme.fillEmptyWithGradient(inv);
+        MenuTheme.addNavigationBar(inv, player, plugin.getGuiManager(), holder.getClickHandlers(), true);
+        plugin.getGuiManager().open(player, inv, () -> openDeleteConfirm(player, homeNum, returnPage, saved, false), recordHistory);
     }
 }

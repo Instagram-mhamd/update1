@@ -88,7 +88,7 @@ public final class AdminCoreGui {
                             "&7الرصيد: &a" + NumberUtil.formatMoney(bal),
                             "&7البينغ: &e" + target.getPing() + "ms",
                             "",
-                            allowed ? "&eاضغط لفتح ملف التفتيش الكامل" : "&cمحمي بالرتبة الأعلى"
+                            allowed ? "&eاضغط لفتح ملف التفتيش الكامل" : "&cمحمي (نفس الرتبة أو أعلى)"
                     )
                     .build());
             holder.getClickHandlers().put(slot, e -> {
@@ -146,18 +146,29 @@ public final class AdminCoreGui {
             openMain(admin, safePage, false);
         });
 
-        // 39: Gamemode
+        // 39: Gamemode (Creative strictly restricted to Owner / OP)
         GameMode gm = admin.getGameMode();
+        boolean canCreative = plugin.isOwnerOrOp(admin);
         inv.setItem(39, new ItemBuilder(Material.GRASS_BLOCK)
                 .name("&b&lتغيير وضع اللعب (Gamemode)")
-                .lore("&7الوضع الحالي: &e" + gm.name(), "&7اضغط للتبديل (Survival / Creative / Spectator)")
+                .lore(
+                        "&7الوضع الحالي: &e" + gm.name(),
+                        canCreative
+                                ? "&7اضغط للتبديل (Survival / Creative / Spectator)"
+                                : "&7اضغط للتبديل (Survival / Spectator) &8| &cCreative للأونر فقط"
+                )
                 .build());
         holder.getClickHandlers().put(39, e -> {
-            GameMode next = switch (admin.getGameMode()) {
-                case SURVIVAL -> GameMode.CREATIVE;
-                case CREATIVE -> GameMode.SPECTATOR;
-                default -> GameMode.SURVIVAL;
-            };
+            GameMode next;
+            if (plugin.isOwnerOrOp(admin)) {
+                next = switch (admin.getGameMode()) {
+                    case SURVIVAL -> GameMode.CREATIVE;
+                    case CREATIVE -> GameMode.SPECTATOR;
+                    default -> GameMode.SURVIVAL;
+                };
+            } else {
+                next = (admin.getGameMode() == GameMode.SURVIVAL) ? GameMode.SPECTATOR : GameMode.SURVIVAL;
+            }
             admin.setGameMode(next);
             admin.playSound(admin.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.2f);
             admin.sendActionBar(ColorUtil.component("&a✔ وضع اللعب: &e" + next.name()));
@@ -410,21 +421,32 @@ public final class AdminCoreGui {
             openPlayerInspector(admin, target, false);
         });
 
-        // Target GameMode cycle
+        // Target GameMode cycle (Creative strictly restricted to Owner / OP)
+        boolean canGrantCreative = plugin.isOwnerOrOp(admin);
         inv.setItem(29, new ItemBuilder(Material.COMPASS)
                 .name("&3&lتغيير وضع لعب اللاعب (GameMode)")
-                .lore("&7الوضع الحالي: &e" + target.getGameMode().name(), "&eاضغط للتبديل")
+                .lore(
+                        "&7الوضع الحالي: &e" + target.getGameMode().name(),
+                        canGrantCreative
+                                ? "&eاضغط للتبديل (Survival / Creative / Spectator)"
+                                : "&eاضغط للتبديل (Survival / Spectator) &8| &cCreative للأونر فقط"
+                )
                 .build());
         holder.getClickHandlers().put(29, e -> {
             if (!plugin.getAdminManager().canModerate(admin, target)) {
                 plugin.getAdminManager().sendHierarchyDenied(admin);
                 return;
             }
-            GameMode next = switch (target.getGameMode()) {
-                case SURVIVAL -> GameMode.CREATIVE;
-                case CREATIVE -> GameMode.SPECTATOR;
-                default -> GameMode.SURVIVAL;
-            };
+            GameMode next;
+            if (plugin.isOwnerOrOp(admin)) {
+                next = switch (target.getGameMode()) {
+                    case SURVIVAL -> GameMode.CREATIVE;
+                    case CREATIVE -> GameMode.SPECTATOR;
+                    default -> GameMode.SURVIVAL;
+                };
+            } else {
+                next = (target.getGameMode() == GameMode.SURVIVAL) ? GameMode.SPECTATOR : GameMode.SURVIVAL;
+            }
             target.setGameMode(next);
             admin.sendActionBar(ColorUtil.component("&a✔ وضع &b" + target.getName() + "&a: &e" + next.name()));
             openPlayerInspector(admin, target, false);

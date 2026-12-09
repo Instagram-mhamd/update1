@@ -1,0 +1,5 @@
+name: UltimateSMPCore-ProxyBridge
+main: dev.abdulrahman.smpcore.proxy.BungeeRankBridge
+version: 1.0.0
+author: DEV ABDULRAHMAN
+description: Zero-Database Cross-Server Rank Sync Bridge for UltimateSMPCore

@@ -25,6 +25,7 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.entity.SpawnerSpawnEvent;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
+import org.bukkit.event.player.PlayerGameModeChangeEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
@@ -47,6 +48,12 @@ public final class PlayerCoreListener implements Listener {
         Player player = event.getPlayer();
         plugin.getEconomyManager().createAccount(player.getUniqueId());
         plugin.getSettingsManager().applyNightVision(player);
+        plugin.getRankManager().syncPlayerFromDatabaseAsync(player);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (player.isOnline()) {
+                plugin.getProxyRankMessenger().requestRank(player);
+            }
+        }, 10L);
         plugin.getScoreboardManager().updatePlayer(player);
         plugin.getScoreboardManager().updateTablist(player);
         plugin.getAdminManager().handleJoinVisibility(player);
@@ -57,6 +64,7 @@ public final class PlayerCoreListener implements Listener {
         Player player = event.getPlayer();
         plugin.getHomeManager().cancelPendingTeleport(player.getUniqueId());
         plugin.getAdminManager().cleanupOnQuit(player.getUniqueId());
+        plugin.getSecretNetworkRanksGui().cleanupOnQuit(player.getUniqueId());
         var session = plugin.getTradeManager().getSession(player.getUniqueId());
         if (session != null) {
             plugin.getTradeManager().cancelSession(session, "&cتم إلغاء المقايضة لانقطاع اتصال أحد اللاعبين.");
@@ -86,15 +94,24 @@ public final class PlayerCoreListener implements Listener {
             return;
         }
 
-        // Hierarchy protection for /tp and /spectate commands
+        // Hierarchy protection for /tp and /spectate commands + Creative protection
         String rawMsg = event.getMessage().trim();
         String[] parts = rawMsg.split("\\s+");
-        if (parts.length >= 2) {
+        if (parts.length >= 1) {
             String cmdLower = parts[0].toLowerCase(Locale.ROOT);
-            if (cmdLower.equals("/tp") || cmdLower.equals("/teleport")
+            if ((cmdLower.equals("/gmc") || cmdLower.equals("/gamemode") || cmdLower.equals("/minecraft:gamemode") || cmdLower.equals("/gm"))
+                    && !plugin.isOwnerOrOp(player)) {
+                String joined = rawMsg.toLowerCase(Locale.ROOT);
+                if (cmdLower.equals("/gmc") || joined.contains("creative") || (parts.length >= 2 && (parts[1].equals("1") || parts[1].equalsIgnoreCase("c")))) {
+                    event.setCancelled(true);
+                    player.sendMessage(ColorUtil.component(ColorUtil.PREFIX + "&cوضع Creative مخصص للأونر والـ OP فقط!"));
+                    return;
+                }
+            }
+            if (parts.length >= 2 && (cmdLower.equals("/tp") || cmdLower.equals("/teleport")
                     || cmdLower.equals("/minecraft:tp")
                     || cmdLower.equals("/spectate")
-                    || cmdLower.equals("/minecraft:spectate")) {
+                    || cmdLower.equals("/minecraft:spectate"))) {
                 for (int i = 1; i < parts.length; i++) {
                     Player target = Bukkit.getPlayerExact(parts[i]);
                     if (target != null && !target.equals(player) && !plugin.getAdminManager().canModerate(player, target)) {
@@ -104,6 +121,17 @@ public final class PlayerCoreListener implements Listener {
                     }
                 }
             }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onGameModeChange(PlayerGameModeChangeEvent event) {
+        if (event.getNewGameMode() != GameMode.CREATIVE) return;
+        Player player = event.getPlayer();
+        if (event.getCause() != PlayerGameModeChangeEvent.Cause.PLUGIN && !plugin.isOwnerOrOp(player)) {
+            event.setCancelled(true);
+            player.sendActionBar(ColorUtil.component("&cوضع Creative مخصص للأونر والـ OP فقط!"));
+            player.sendMessage(ColorUtil.component(ColorUtil.PREFIX + "&cوضع Creative مخصص للأونر والـ OP فقط!"));
         }
     }
 

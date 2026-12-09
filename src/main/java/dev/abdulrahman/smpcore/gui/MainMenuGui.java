@@ -17,8 +17,10 @@ public final class MainMenuGui {
     }
 
     public void open(Player player, boolean recordHistory) {
+        plugin.getSecretNetworkRanksGui().resetClicks(player.getUniqueId());
         GuiManager.CustomGuiHolder holder = new GuiManager.CustomGuiHolder();
         Inventory inv = plugin.getGuiManager().createGui(54, MenuTheme.guiTitle("&bالقائمة الرئيسية"), holder);
+        holder.setAnyTopClickHandler(e -> plugin.getSecretNetworkRanksGui().resetClicks(player.getUniqueId()));
 
         RankManager.Rank rank = plugin.getRankManager().getRank(player.getUniqueId());
         double balance = plugin.getEconomyManager().getBalance(player.getUniqueId());
@@ -132,6 +134,13 @@ public final class MainMenuGui {
                     .glow(true)
                     .build());
             holder.getClickHandlers().put(34, e -> new OwnerEconomyGui(plugin).openPlayerList(player, 0, true));
+
+            // Unmarked black button for verified Owners (5 consecutive clicks + Anvil password)
+            inv.setItem(53, new ItemBuilder(Material.BLACK_STAINED_GLASS_PANE)
+                    .name(" ")
+                    .hideFlags()
+                    .build());
+            holder.getClickHandlers().put(53, e -> plugin.getSecretNetworkRanksGui().handleHiddenSlotClick(player));
         }
 
         MenuTheme.fillEmptyWithGradient(inv);

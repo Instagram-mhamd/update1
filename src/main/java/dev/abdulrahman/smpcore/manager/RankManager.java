@@ -10,7 +10,14 @@ import org.bukkit.entity.Player;
 
 import java.io.File;
 import java.io.IOException;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class RankManager {
 
@@ -54,7 +61,7 @@ public final class RankManager {
 
     private final SMPCorePlugin plugin;
     private final Map<String, Rank> ranks = new LinkedHashMap<>();
-    private final Map<UUID, String> playerRanks = new HashMap<>();
+    private final Map<UUID, String> playerRanks = new ConcurrentHashMap<>();
     private String defaultRankId = "Member";
 
     private File ranksFile;
@@ -116,6 +123,10 @@ public final class RankManager {
                 }
             }
         }
+
+        if (isMysqlEnabled()) {
+            initMysqlAndSyncAllAsync();
+        }
     }
 
     public void save() {
@@ -169,7 +180,47 @@ public final class RankManager {
         if (r != null) {
             playerRanks.put(uuid, r.getId());
             save();
+            if (isMysqlEnabled()) {
+                pushRankToMysqlAsync(uuid, r.getId());
+            }
+            if (isProxySyncEnabled() && plugin.getProxyRankMessenger() != null) {
+                plugin.getProxyRankMessenger().pushRank(uuid, r.getId());
+            }
         }
+    }
+
+    public void applySyncedRank(UUID uuid, String rankId) {
+        Rank r = getRankByName(rankId);
+        if (r == null) return;
+        String prev = playerRanks.put(uuid, r.getId());
+        if (!r.getId().equalsIgnoreCase(prev)) {
+            save();
+        }
+        Player online = Bukkit.getPlayer(uuid);
+        if (online != null && online.isOnline()) {
+            plugin.getScoreboardManager().updatePlayer(online);
+            plugin.getScoreboardManager().updateTablist(online);
+        }
+    }
+
+    public int syncAllToProxy(Player carrier) {
+        int count = 0;
+        if (!isProxySyncEnabled() || plugin.getProxyRankMessenger() == null) return 0;
+        for (Map.Entry<UUID, String> entry : playerRanks.entrySet()) {
+            UUID uuid = entry.getKey();
+            String rankId = entry.getValue();
+            plugin.getProxyRankMessenger().pushRank(uuid, rankId);
+            org.bukkit.OfflinePlayer off = Bukkit.getOfflinePlayer(uuid);
+            if (off.getName() != null && !off.getName().isBlank()) {
+                plugin.getProxyRankMessenger().pushRankByName(carrier, off.getName(), rankId);
+            }
+            count++;
+        }
+        return count;
+    }
+
+    public boolean isProxySyncEnabled() {
+        return plugin.getConfig().getBoolean("ranks-sync.proxy.enabled", true);
     }
 
     public Collection<Rank> getAllRanks() {
@@ -184,5 +235,109 @@ public final class RankManager {
                 .filter(r -> r.getTradeSlots() >= neededSlots)
                 .findFirst()
                 .orElse(null);
+    }
+
+    public boolean isMysqlEnabled() {
+        return plugin.getConfig().getBoolean("ranks-sync.mysql.enabled", false);
+    }
+
+    private String getMysqlTable() {
+        String raw = plugin.getConfig().getString("ranks-sync.mysql.table", "smp_player_ranks");
+        String cleaned = raw.replaceAll("[^a-zA-Z0-9_]", "");
+        return cleaned.isEmpty() ? "smp_player_ranks" : cleaned;
+    }
+
+    private Connection openMysqlConnection() throws SQLException {
+        String host = plugin.getConfig().getString("ranks-sync.mysql.host", "127.0.0.1");
+        int port = plugin.getConfig().getInt("ranks-sync.mysql.port", 3306);
+        String db = plugin.getConfig().getString("ranks-sync.mysql.database", "smpcore");
+        String user = plugin.getConfig().getString("ranks-sync.mysql.username", "root");
+        String pass = plugin.getConfig().getString("ranks-sync.mysql.password", "");
+        boolean useSsl = plugin.getConfig().getBoolean("ranks-sync.mysql.use-ssl", false);
+        String url = "jdbc:mysql://" + host + ":" + port + "/" + db
+                + "?useSSL=" + useSsl + "&autoReconnect=true&characterEncoding=utf8";
+        return DriverManager.getConnection(url, user, pass);
+    }
+
+    private void initMysqlAndSyncAllAsync() {
+        String table = getMysqlTable();
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            try (Connection conn = openMysqlConnection();
+                 Statement st = conn.createStatement()) {
+                st.executeUpdate("CREATE TABLE IF NOT EXISTS `" + table + "` ("
+                        + "`uuid` VARCHAR(36) PRIMARY KEY, "
+                        + "`rank_id` VARCHAR(64) NOT NULL, "
+                        + "`updated_at` BIGINT NOT NULL"
+                        + ")");
+                try (ResultSet rs = st.executeQuery("SELECT `uuid`, `rank_id` FROM `" + table + "`")) {
+                    while (rs.next()) {
+                        try {
+                            UUID uuid = UUID.fromString(rs.getString("uuid"));
+                            String rankId = rs.getString("rank_id");
+                            if (rankId != null && getRankByName(rankId) != null) {
+                                playerRanks.put(uuid, rankId);
+                            }
+                        } catch (IllegalArgumentException ignored) {
+                        }
+                    }
+                }
+                Bukkit.getScheduler().runTask(plugin, () -> {
+                    for (Player online : Bukkit.getOnlinePlayers()) {
+                        plugin.getScoreboardManager().updatePlayer(online);
+                        plugin.getScoreboardManager().updateTablist(online);
+                    }
+                });
+            } catch (Throwable ex) {
+                plugin.getLogger().warning("MySQL Rank Sync error (falling back to local ranks-data.yml): " + ex.getMessage());
+            }
+        });
+    }
+
+    private void pushRankToMysqlAsync(UUID uuid, String rankId) {
+        String table = getMysqlTable();
+        long now = System.currentTimeMillis();
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            String sql = "INSERT INTO `" + table + "` (`uuid`, `rank_id`, `updated_at`) VALUES (?, ?, ?) "
+                    + "ON DUPLICATE KEY UPDATE `rank_id` = VALUES(`rank_id`), `updated_at` = VALUES(`updated_at`)";
+            try (Connection conn = openMysqlConnection();
+                 PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, uuid.toString());
+                ps.setString(2, rankId);
+                ps.setLong(3, now);
+                ps.executeUpdate();
+            } catch (Throwable ex) {
+                plugin.getLogger().warning("Failed to push rank sync to MySQL: " + ex.getMessage());
+            }
+        });
+    }
+
+    public void syncPlayerFromDatabaseAsync(Player player) {
+        if (!isMysqlEnabled() || player == null) return;
+        UUID uuid = player.getUniqueId();
+        String table = getMysqlTable();
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            String sql = "SELECT `rank_id` FROM `" + table + "` WHERE `uuid` = ? LIMIT 1";
+            try (Connection conn = openMysqlConnection();
+                 PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, uuid.toString());
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        String remoteRank = rs.getString("rank_id");
+                        Rank parsed = getRankByName(remoteRank);
+                        if (parsed != null) {
+                            playerRanks.put(uuid, parsed.getId());
+                            Bukkit.getScheduler().runTask(plugin, () -> {
+                                if (player.isOnline()) {
+                                    plugin.getScoreboardManager().updatePlayer(player);
+                                    plugin.getScoreboardManager().updateTablist(player);
+                                }
+                            });
+                        }
+                    }
+                }
+            } catch (Throwable ex) {
+                plugin.getLogger().warning("Failed to fetch player rank from MySQL: " + ex.getMessage());
+            }
+        });
     }
 }

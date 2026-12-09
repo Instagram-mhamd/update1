@@ -71,3 +71,16 @@ tablist:
     - "&bOnline: &f%online% &8| &bPing: &f%ping%ms &8| &bRAM: &f%ram%"
     - "&bRank: %rank% &8| &bTeam: &f%team%"
     - ""
+
+ranks-sync:
+  proxy:
+    enabled: true
+  mysql:
+    enabled: false
+    host: "127.0.0.1"
+    port: 3306
+    database: "smpcore"
+    username: "root"
+    password: ""
+    table: "smp_player_ranks"
+    use-ssl: false

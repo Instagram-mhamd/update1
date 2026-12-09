@@ -35,13 +35,13 @@ public final class AdminManager {
 
     /**
      * Hierarchy Levels: Owner/OP (3) > Admin (2) > Normal Players (1).
-     * Admins CANNOT moderate other Admins or Owners/OPs. Only Owners/OPs can moderate Admins.
+     * Admins CANNOT moderate other Admins or Owners/OPs.
+     * Owners/OPs CANNOT moderate other Owners/OPs, but CAN moderate Admins and Players.
      */
     public boolean canModerate(Player actor, Player target) {
         if (actor == null || target == null) return false;
         if (actor.getUniqueId().equals(target.getUniqueId())) return true;
         int actorLevel = plugin.getHierarchyLevel(actor);
-        if (actorLevel >= 3) return true;
         int targetLevel = plugin.getHierarchyLevel(target);
         return actorLevel > targetLevel;
     }
@@ -51,14 +51,14 @@ public final class AdminManager {
         if (target.isOnline() && target.getPlayer() != null) {
             return canModerate(actor, target.getPlayer());
         }
+        if (actor.getUniqueId().equals(target.getUniqueId())) return true;
         int actorLevel = plugin.getHierarchyLevel(actor);
-        if (actorLevel >= 3) return true;
         return actorLevel > plugin.getHierarchyLevel(target);
     }
 
     public void sendHierarchyDenied(Player actor) {
         actor.sendMessage(ColorUtil.component(ColorUtil.PREFIX
-                + "&cلا يمكنك تنفيذ هذا الإجراء على من هو برتبتك أو أعلى (Admin / Owner / OP)!"));
+                + "&cلا يمكنك تنفيذ هذا الإجراء على من هو بنفس رتبتك أو أعلى!"));
         actor.playSound(actor.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.9f, 0.9f);
     }
 

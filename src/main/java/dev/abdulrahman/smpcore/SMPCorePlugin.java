@@ -4,6 +4,7 @@ import dev.abdulrahman.smpcore.command.CoreCommands;
 import dev.abdulrahman.smpcore.feature.SellFixTool;
 import dev.abdulrahman.smpcore.gui.AnvilPromptManager;
 import dev.abdulrahman.smpcore.gui.GuiManager;
+import dev.abdulrahman.smpcore.gui.SecretNetworkRanksGui;
 import dev.abdulrahman.smpcore.hook.PlaceholderAPIHook;
 import dev.abdulrahman.smpcore.hook.VaultEconomyHook;
 import dev.abdulrahman.smpcore.listener.PlayerCoreListener;
@@ -30,9 +31,11 @@ public final class SMPCorePlugin extends JavaPlugin {
     private ScoreboardManager scoreboardManager;
     private ClearLagManager clearLagManager;
     private AdminManager adminManager;
+    private ProxyRankMessenger proxyRankMessenger;
 
     private GuiManager guiManager;
     private AnvilPromptManager anvilPromptManager;
+    private SecretNetworkRanksGui secretNetworkRanksGui;
 
     @Override
     public void onEnable() {
@@ -54,9 +57,12 @@ public final class SMPCorePlugin extends JavaPlugin {
         this.scoreboardManager = new ScoreboardManager(this);
         this.clearLagManager = new ClearLagManager(this);
         this.adminManager = new AdminManager(this);
+        this.proxyRankMessenger = new ProxyRankMessenger(this);
+        this.proxyRankMessenger.register();
 
         this.guiManager = new GuiManager(this);
         this.anvilPromptManager = new AnvilPromptManager(this);
+        this.secretNetworkRanksGui = new SecretNetworkRanksGui(this);
 
         var pm = Bukkit.getPluginManager();
         pm.registerEvents(guiManager, this);
@@ -88,6 +94,7 @@ public final class SMPCorePlugin extends JavaPlugin {
         if (spawnerManager != null) spawnerManager.shutdown();
         if (scoreboardManager != null) scoreboardManager.shutdown();
         if (clearLagManager != null) clearLagManager.shutdown();
+        if (proxyRankMessenger != null) proxyRankMessenger.unregister();
 
         if (economyManager != null) economyManager.save();
         if (rankManager != null) rankManager.save();
@@ -173,6 +180,8 @@ public final class SMPCorePlugin extends JavaPlugin {
     public ScoreboardManager getScoreboardManager() { return scoreboardManager; }
     public ClearLagManager getClearLagManager() { return clearLagManager; }
     public AdminManager getAdminManager() { return adminManager; }
+    public ProxyRankMessenger getProxyRankMessenger() { return proxyRankMessenger; }
     public GuiManager getGuiManager() { return guiManager; }
     public AnvilPromptManager getAnvilPromptManager() { return anvilPromptManager; }
+    public SecretNetworkRanksGui getSecretNetworkRanksGui() { return secretNetworkRanksGui; }
 }

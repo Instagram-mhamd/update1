@@ -58,6 +58,9 @@ commands:
   setrank:
     description: Set a player's rank
     permission: ultimatesmp.admin.rank
+  ranksreset:
+    description: Reset a player or all players back to Member across network
+    permission: ultimatesmp.admin.rank
   settings:
     description: Open personal settings menu
     aliases: [ prefs ]

@@ -33,7 +33,7 @@ public final class CoreCommands implements TabExecutor {
                 "menu", "admincore", "homes", "sethome", "home", "delhome",
                 "trade", "bounty", "ah", "team", "tc",
                 "shop", "sell", "rtp", "tpa", "tpahere",
-                "tpaccept", "tpdeny", "ranks", "setrank",
+                "tpaccept", "tpdeny", "ranks", "setrank", "ranksreset",
                 "settings", "bal", "pay", "eco", "msg", "r", "clearlag"
         };
         for (String name : cmds) {
@@ -63,6 +63,30 @@ public final class CoreCommands implements TabExecutor {
             return true;
         }
 
+        if (cmd.equals("ranksreset")) {
+            if (!plugin.isOwnerOrOp(sender)) {
+                sender.sendMessage(ColorUtil.component(ColorUtil.PREFIX + "&cهذا الأمر للأونر والأوبي فقط."));
+                return true;
+            }
+            if (args.length < 1) {
+                sender.sendMessage(ColorUtil.component(ColorUtil.PREFIX + "&eالاستخدام: /ranksreset <player|all>"));
+                return true;
+            }
+            if (args[0].equalsIgnoreCase("all") || args[0].equals("*")) {
+                plugin.getRankManager().resetAllRanks();
+                sender.sendMessage(ColorUtil.component(ColorUtil.PREFIX + "&aتم تصفير جميع الرتب وإرجاع الجميع إلى Member عبر الشبكة بالكامل."));
+                return true;
+            }
+            OfflinePlayer target = plugin.getEconomyManager().findPlayerByName(args[0]);
+            if (target == null) {
+                sender.sendMessage(ColorUtil.component(ColorUtil.PREFIX + "&cلم يتم العثور على اللاعب."));
+                return true;
+            }
+            plugin.getRankManager().resetRank(target.getUniqueId());
+            String rName = target.getName() != null ? target.getName() : args[0];
+            sender.sendMessage(ColorUtil.component(ColorUtil.PREFIX + "&aتمت إعادة رتبة &b" + rName + " &aإلى Member عبر الشبكة."));
+            return true;
+        }
         if (cmd.equals("setrank")) {
             if (sender instanceof Player) {
                 sender.sendMessage(ColorUtil.component(ColorUtil.PREFIX + "&cأمر /setrank معطّل داخل اللعبة."));

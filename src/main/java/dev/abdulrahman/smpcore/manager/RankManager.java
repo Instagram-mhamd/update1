@@ -6,7 +6,10 @@ import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.Plugin;
+import java.lang.reflect.Method;
 
 import java.io.File;
 import java.io.IOException;
@@ -63,6 +66,7 @@ public final class RankManager {
     private final Map<String, Rank> ranks = new LinkedHashMap<>();
     private final Map<UUID, String> playerRanks = new ConcurrentHashMap<>();
     private String defaultRankId = "Member";
+    private long lastResetEpoch = 0L;
 
     private File ranksFile;
     private FileConfiguration ranksConfig;
@@ -113,6 +117,7 @@ public final class RankManager {
             }
         }
         dataConfig = YamlConfiguration.loadConfiguration(dataFile);
+        lastResetEpoch = dataConfig.getLong("reset-epoch", 0L);
         playerRanks.clear();
         ConfigurationSection playersSec = dataConfig.getConfigurationSection("players");
         if (playersSec != null) {
@@ -131,6 +136,7 @@ public final class RankManager {
 
     public void save() {
         if (dataConfig == null || dataFile == null) return;
+        dataConfig.set("reset-epoch", lastResetEpoch);
         dataConfig.set("players", null);
         for (Map.Entry<UUID, String> entry : playerRanks.entrySet()) {
             dataConfig.set("players." + entry.getKey(), entry.getValue());
@@ -160,31 +166,215 @@ public final class RankManager {
         return ranks.get(name.toLowerCase(Locale.ROOT));
     }
 
-    public void setRank(UUID uuid, String rankId) {
-        Rank r = getRankByName(rankId);
-        if (r != null) {
-            playerRanks.put(uuid, r.getId());
+    private UUID resolveLocalUuid(UUID uuid, String playerName) {
+        if (playerName != null && !playerName.isBlank()) {
+            Player exact = Bukkit.getPlayerExact(playerName);
+            if (exact != null) return exact.getUniqueId();
+            OfflinePlayer off = plugin.getEconomyManager().findPlayerByName(playerName);
+            if (off != null && (off.hasPlayedBefore() || off.isOnline())) {
+                return off.getUniqueId();
+            }
+        }
+        if (uuid != null && (uuid.getMostSignificantBits() != 0L || uuid.getLeastSignificantBits() != 0L)) {
+            return uuid;
+        }
+        return null;
+    }
+
+    private String resolvePlayerName(UUID uuid, String hint) {
+        if (hint != null && !hint.isBlank()) return hint;
+        if (uuid == null) return "";
+        Player online = Bukkit.getPlayer(uuid);
+        if (online != null) return online.getName();
+        OfflinePlayer off = Bukkit.getOfflinePlayer(uuid);
+        return off.getName() != null ? off.getName() : "";
+    }
+
+    private void checkEpoch(long remoteEpoch) {
+        if (remoteEpoch > lastResetEpoch) {
+            lastResetEpoch = remoteEpoch;
+            playerRanks.clear();
             save();
-            if (isMysqlEnabled()) {
-                pushRankToMysqlAsync(uuid, r.getId());
+            for (Player online : Bukkit.getOnlinePlayers()) {
+                plugin.getScoreboardManager().updatePlayer(online);
+                plugin.getScoreboardManager().updateTablist(online);
             }
-            if (isProxySyncEnabled() && plugin.getProxyRankMessenger() != null) {
-                plugin.getProxyRankMessenger().pushRank(uuid, r.getId());
-            }
+            mirrorResetAllToNetworkRanks(remoteEpoch);
         }
     }
 
-    public void applySyncedRank(UUID uuid, String rankId) {
+    public void setRank(UUID uuid, String rankId) {
         Rank r = getRankByName(rankId);
         if (r == null) return;
-        String prev = playerRanks.put(uuid, r.getId());
-        if (!r.getId().equalsIgnoreCase(prev)) {
-            save();
+        String name = resolvePlayerName(uuid, "");
+        if (r.getId().equalsIgnoreCase(defaultRankId)) {
+            playerRanks.remove(uuid);
+        } else {
+            playerRanks.put(uuid, r.getId());
         }
+        save();
         Player online = Bukkit.getPlayer(uuid);
         if (online != null && online.isOnline()) {
             plugin.getScoreboardManager().updatePlayer(online);
             plugin.getScoreboardManager().updateTablist(online);
+        }
+        mirrorSetToNetworkRanks(uuid, name, r.getId());
+        if (isMysqlEnabled()) {
+            pushRankToMysqlAsync(uuid, r.getId());
+        }
+        if (isProxySyncEnabled() && plugin.getProxyRankMessenger() != null) {
+            if (r.getId().equalsIgnoreCase(defaultRankId)) {
+                plugin.getProxyRankMessenger().pushReset(uuid, name);
+            } else {
+                plugin.getProxyRankMessenger().pushRank(uuid, name, r.getId());
+            }
+        }
+    }
+
+    public void resetRank(UUID uuid) {
+        if (uuid == null) return;
+        String name = resolvePlayerName(uuid, "");
+        playerRanks.remove(uuid);
+        save();
+        Player online = Bukkit.getPlayer(uuid);
+        if (online != null && online.isOnline()) {
+            plugin.getScoreboardManager().updatePlayer(online);
+            plugin.getScoreboardManager().updateTablist(online);
+        }
+        mirrorSetToNetworkRanks(uuid, name, defaultRankId);
+        if (isProxySyncEnabled() && plugin.getProxyRankMessenger() != null) {
+            plugin.getProxyRankMessenger().pushReset(uuid, name);
+        }
+    }
+
+    public void resetAllRanks() {
+        lastResetEpoch = Math.max(lastResetEpoch + 1L, System.currentTimeMillis());
+        playerRanks.clear();
+        save();
+        for (Player online : Bukkit.getOnlinePlayers()) {
+            plugin.getScoreboardManager().updatePlayer(online);
+            plugin.getScoreboardManager().updateTablist(online);
+        }
+        mirrorResetAllToNetworkRanks(lastResetEpoch);
+        if (isProxySyncEnabled() && plugin.getProxyRankMessenger() != null) {
+            plugin.getProxyRankMessenger().pushResetAll();
+        }
+    }
+
+    public void applySyncedRank(UUID uuid, String playerName, String rankId, long epoch) {
+        checkEpoch(epoch);
+        Rank r = getRankByName(rankId);
+        UUID local = resolveLocalUuid(uuid, playerName);
+        if (r == null || local == null) return;
+        if (r.getId().equalsIgnoreCase(defaultRankId)) {
+            applySyncedReset(local, playerName, epoch);
+            return;
+        }
+        String prev = playerRanks.put(local, r.getId());
+        if (!r.getId().equalsIgnoreCase(prev)) {
+            save();
+        }
+        mirrorSetToNetworkRanks(local, playerName, r.getId());
+        Player online = Bukkit.getPlayer(local);
+        if (online != null && online.isOnline()) {
+            plugin.getScoreboardManager().updatePlayer(online);
+            plugin.getScoreboardManager().updateTablist(online);
+        }
+    }
+
+    public void applySyncedReset(UUID uuid, String playerName, long epoch) {
+        checkEpoch(epoch);
+        UUID local = resolveLocalUuid(uuid, playerName);
+        if (local == null) return;
+        if (playerRanks.remove(local) != null) {
+            save();
+        }
+        mirrorSetToNetworkRanks(local, playerName, defaultRankId);
+        Player online = Bukkit.getPlayer(local);
+        if (online != null && online.isOnline()) {
+            plugin.getScoreboardManager().updatePlayer(online);
+            plugin.getScoreboardManager().updateTablist(online);
+        }
+    }
+
+    public void applySyncedNone(UUID uuid, String playerName, long epoch) {
+        checkEpoch(epoch);
+        UUID local = resolveLocalUuid(uuid, playerName);
+        if (local == null) return;
+        if (playerRanks.remove(local) != null) {
+            save();
+        }
+        mirrorSetToNetworkRanks(local, playerName, defaultRankId);
+        Player online = Bukkit.getPlayer(local);
+        if (online != null && online.isOnline()) {
+            plugin.getScoreboardManager().updatePlayer(online);
+            plugin.getScoreboardManager().updateTablist(online);
+        }
+    }
+
+    public void applySyncedResetAll(long epoch) {
+        if (epoch > lastResetEpoch) {
+            lastResetEpoch = epoch;
+        }
+        playerRanks.clear();
+        save();
+        mirrorResetAllToNetworkRanks(lastResetEpoch);
+        for (Player online : Bukkit.getOnlinePlayers()) {
+            plugin.getScoreboardManager().updatePlayer(online);
+            plugin.getScoreboardManager().updateTablist(online);
+        }
+    }
+
+    public void mirrorFromNetworkRanks(UUID uuid, String playerName, String rankId) {
+        UUID local = resolveLocalUuid(uuid, playerName);
+        if (local == null) return;
+        if (rankId == null || rankId.equalsIgnoreCase(defaultRankId)) {
+            if (playerRanks.remove(local) != null) save();
+        } else {
+            Rank r = getRankByName(rankId);
+            if (r != null) {
+                playerRanks.put(local, r.getId());
+                save();
+            }
+        }
+        Player online = Bukkit.getPlayer(local);
+        if (online != null && online.isOnline()) {
+            plugin.getScoreboardManager().updatePlayer(online);
+            plugin.getScoreboardManager().updateTablist(online);
+        }
+    }
+
+    public void mirrorResetAllFromNetworkRanks(long epoch) {
+        if (epoch > lastResetEpoch) lastResetEpoch = epoch;
+        playerRanks.clear();
+        save();
+        for (Player online : Bukkit.getOnlinePlayers()) {
+            plugin.getScoreboardManager().updatePlayer(online);
+            plugin.getScoreboardManager().updateTablist(online);
+        }
+    }
+
+    private void mirrorSetToNetworkRanks(UUID uuid, String name, String rankId) {
+        try {
+            Plugin nr = Bukkit.getPluginManager().getPlugin("NetworkRanks");
+            if (nr == null || !nr.isEnabled()) return;
+            Object svc = nr.getClass().getMethod("getRankService").invoke(nr);
+            if (svc == null) return;
+            Method m = svc.getClass().getMethod("mirrorFromSMPCore", UUID.class, String.class, String.class);
+            m.invoke(svc, uuid, name, rankId);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void mirrorResetAllToNetworkRanks(long epoch) {
+        try {
+            Plugin nr = Bukkit.getPluginManager().getPlugin("NetworkRanks");
+            if (nr == null || !nr.isEnabled()) return;
+            Object svc = nr.getClass().getMethod("getRankService").invoke(nr);
+            if (svc == null) return;
+            Method m = svc.getClass().getMethod("mirrorResetAllFromSMPCore", long.class);
+            m.invoke(svc, epoch);
+        } catch (Throwable ignored) {
         }
     }
 
@@ -194,10 +384,10 @@ public final class RankManager {
         for (Map.Entry<UUID, String> entry : playerRanks.entrySet()) {
             UUID uuid = entry.getKey();
             String rankId = entry.getValue();
-            plugin.getProxyRankMessenger().pushRank(uuid, rankId);
-            org.bukkit.OfflinePlayer off = Bukkit.getOfflinePlayer(uuid);
-            if (off.getName() != null && !off.getName().isBlank()) {
-                plugin.getProxyRankMessenger().pushRankByName(carrier, off.getName(), rankId);
+            String name = resolvePlayerName(uuid, "");
+            plugin.getProxyRankMessenger().pushRank(uuid, name, rankId);
+            if (!name.isBlank()) {
+                plugin.getProxyRankMessenger().pushRankByName(carrier, name, rankId);
             }
             count++;
         }

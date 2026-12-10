@@ -53,7 +53,12 @@ public final class PlayerCoreListener implements Listener {
             if (player.isOnline()) {
                 plugin.getProxyRankMessenger().requestRank(player);
             }
-        }, 10L);
+        }, 15L);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (player.isOnline()) {
+                plugin.getProxyRankMessenger().requestRank(player);
+            }
+        }, 40L);
         plugin.getScoreboardManager().updatePlayer(player);
         plugin.getScoreboardManager().updateTablist(player);
         plugin.getAdminManager().handleJoinVisibility(player);

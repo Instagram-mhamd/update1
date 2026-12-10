@@ -241,6 +241,21 @@ public final class SecretNetworkRanksGui {
             admin.sendMessage(ColorUtil.component(ColorUtil.PREFIX + "&aتمت مزامنة &e" + synced + " &aرتبة عبر البروكسي بنجاح."));
         });
 
+        inv.setItem(51, new ItemBuilder(Material.REDSTONE_BLOCK)
+                .name("&c&lتصفير كل الرتب (Reset All)")
+                .lore(
+                        "&7حذف جميع الرتب المحفوظة وإرجاع الكل لـ Member",
+                        "&7في السيرفر واللوبي والبروكسي بالكامل"
+                )
+                .build());
+        holder.getClickHandlers().put(51, e -> {
+            plugin.getRankManager().resetAllRanks();
+            admin.playSound(admin.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.9f, 0.9f);
+            admin.sendActionBar(ColorUtil.component("&c✔ تم تصفير جميع الرتب عبر الشبكة بالكامل"));
+            admin.sendMessage(ColorUtil.component(ColorUtil.PREFIX + "&aتم تصفير جميع الرتب وإرجاع الكل إلى Member عبر الشبكة."));
+            markTransitioning(admin);
+            openPlayerManager(admin, 0);
+        });
         if (safePage + 1 < totalPages) {
             inv.setItem(53, new ItemBuilder(Material.ARROW)
                     .name("&bالصفحة التالية")

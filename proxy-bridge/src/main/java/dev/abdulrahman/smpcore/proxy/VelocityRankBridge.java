@@ -15,6 +15,7 @@ import com.velocitypowered.api.proxy.server.RegisteredServer;
 import org.slf4j.Logger;
 
 import java.nio.file.Path;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 @Plugin(
@@ -27,6 +28,7 @@ import java.util.concurrent.TimeUnit;
 public final class VelocityRankBridge {
 
     private static final MinecraftChannelIdentifier CHANNEL = MinecraftChannelIdentifier.from(RankStore.CHANNEL);
+    private static final MinecraftChannelIdentifier NETRANKS_CHANNEL = MinecraftChannelIdentifier.from(RankStore.NETRANKS_CHANNEL);
 
     private final ProxyServer server;
     private final Logger logger;
@@ -41,46 +43,107 @@ public final class VelocityRankBridge {
 
     @Subscribe
     public void onProxyInit(ProxyInitializeEvent event) {
-        server.getChannelRegistrar().register(CHANNEL);
+        server.getChannelRegistrar().register(CHANNEL, NETRANKS_CHANNEL);
         logger.info("UltimateSMPCore ProxyBridge (Velocity) enabled.");
     }
 
     @Subscribe
     public void onServerPostConnect(ServerPostConnectEvent event) {
         Player player = event.getPlayer();
-        String storedRank = store.getRank(player.getUniqueId());
-        if (storedRank == null || storedRank.isBlank()) return;
+        store.recordName(player.getUniqueId(), player.getUsername());
+        String pending = store.consumePendingNameRank(player.getUsername());
+        if (pending != null && !pending.isBlank()) {
+            store.setRank(player.getUniqueId(), player.getUsername(), pending);
+        }
 
-        server.getScheduler().buildTask(this, () -> player.getCurrentServer().ifPresent(conn ->
-                conn.sendPluginMessage(CHANNEL, RankStore.encodeSync(player.getUniqueId(), storedRank))
-        )).delay(300, TimeUnit.MILLISECONDS).schedule();
+        Runnable task = () -> {
+            String stored = store.getRank(player.getUniqueId(), player.getUsername());
+            long epoch = store.getResetEpoch();
+            byte[] payload = (stored != null && !stored.isBlank())
+                    ? RankStore.encodeSync(player.getUniqueId(), player.getUsername(), stored, epoch)
+                    : RankStore.encodeNone(player.getUniqueId(), player.getUsername(), epoch);
+            player.getCurrentServer().ifPresent(conn -> sendBoth(conn, payload));
+        };
+
+        server.getScheduler().buildTask(this, task).delay(500, TimeUnit.MILLISECONDS).schedule();
+        server.getScheduler().buildTask(this, task).delay(1500, TimeUnit.MILLISECONDS).schedule();
     }
 
     @Subscribe
     public void onPluginMessage(PluginMessageEvent event) {
-        if (!CHANNEL.equals(event.getIdentifier())) return;
+        if (!CHANNEL.equals(event.getIdentifier()) && !NETRANKS_CHANNEL.equals(event.getIdentifier())) return;
         event.setResult(PluginMessageEvent.ForwardResult.handled());
 
-        // Only trust messages sent by backend servers, never directly from player clients
         if (!(event.getSource() instanceof ServerConnection sourceServer)) {
+            return;
+        }
+
+        if (RankStore.isResetAll(event.getData())) {
+            long epoch = store.clearAllRanks();
+            broadcastBoth(RankStore.encodeResetAll(epoch));
+            return;
+        }
+
+        RankStore.ParsedNamePacket namePacket = RankStore.decodeNamePacket(event.getData());
+        if (namePacket != null) {
+            Player online = server.getPlayer(namePacket.playerName()).orElse(null);
+            UUID resolved = online != null ? online.getUniqueId() : store.findUuidByName(namePacket.playerName());
+            String exactName = online != null ? online.getUsername() : namePacket.playerName();
+            if (namePacket.rankId().equalsIgnoreCase("Member")) {
+                store.removeRank(resolved, exactName);
+                broadcastBoth(RankStore.encodeReset(resolved != null ? resolved : new UUID(0L, 0L), exactName, store.getResetEpoch()));
+                return;
+            }
+            if (resolved != null) {
+                store.setRank(resolved, exactName, namePacket.rankId());
+                broadcastBoth(RankStore.encodeSync(resolved, exactName, namePacket.rankId(), store.getResetEpoch()));
+            } else {
+                store.setPendingNameRank(exactName, namePacket.rankId());
+                broadcastBoth(RankStore.encodeSync(new UUID(0L, 0L), exactName, namePacket.rankId(), store.getResetEpoch()));
+            }
             return;
         }
 
         RankStore.ParsedPacket packet = RankStore.decode(event.getData());
         if (packet == null) return;
 
+        Player online = server.getPlayer(packet.uuid()).orElse(null);
+        String resolvedName = !packet.playerName().isEmpty()
+                ? packet.playerName()
+                : (online != null ? online.getUsername() : "");
+        if (!resolvedName.isEmpty()) store.recordName(packet.uuid(), resolvedName);
+
         if ("GET".equals(packet.action())) {
-            String stored = store.getRank(packet.uuid());
-            if (stored != null && !stored.isBlank()) {
-                sourceServer.sendPluginMessage(CHANNEL, RankStore.encodeSync(packet.uuid(), stored));
-            }
+            String stored = store.getRank(packet.uuid(), resolvedName);
+            long epoch = store.getResetEpoch();
+            byte[] payload = (stored != null && !stored.isBlank())
+                    ? RankStore.encodeSync(packet.uuid(), resolvedName, stored, epoch)
+                    : RankStore.encodeNone(packet.uuid(), resolvedName, epoch);
+            sendBoth(sourceServer, payload);
+        } else if ("RESET".equals(packet.action())) {
+            store.removeRank(packet.uuid(), resolvedName);
+            broadcastBoth(RankStore.encodeReset(packet.uuid(), resolvedName, store.getResetEpoch()));
         } else if ("SET".equals(packet.action()) && !packet.rankId().isEmpty()) {
-            store.setRank(packet.uuid(), packet.rankId());
-            byte[] payload = RankStore.encodeSync(packet.uuid(), packet.rankId());
-            for (RegisteredServer target : server.getAllServers()) {
-                if (!target.getPlayersConnected().isEmpty()) {
-                    target.sendPluginMessage(CHANNEL, payload);
-                }
+            if (packet.rankId().equalsIgnoreCase("Member")) {
+                store.removeRank(packet.uuid(), resolvedName);
+                broadcastBoth(RankStore.encodeReset(packet.uuid(), resolvedName, store.getResetEpoch()));
+            } else {
+                store.setRank(packet.uuid(), resolvedName, packet.rankId());
+                broadcastBoth(RankStore.encodeSync(packet.uuid(), resolvedName, packet.rankId(), store.getResetEpoch()));
+            }
+        }
+    }
+
+    private void sendBoth(ServerConnection conn, byte[] payload) {
+        conn.sendPluginMessage(CHANNEL, payload);
+        conn.sendPluginMessage(NETRANKS_CHANNEL, payload);
+    }
+
+    private void broadcastBoth(byte[] payload) {
+        for (RegisteredServer target : server.getAllServers()) {
+            if (!target.getPlayersConnected().isEmpty()) {
+                target.sendPluginMessage(CHANNEL, payload);
+                target.sendPluginMessage(NETRANKS_CHANNEL, payload);
             }
         }
     }

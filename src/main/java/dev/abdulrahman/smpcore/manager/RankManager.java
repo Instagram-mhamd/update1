@@ -148,22 +148,7 @@ public final class RankManager {
             Rank r = ranks.get(assigned.toLowerCase(Locale.ROOT));
             if (r != null) return r;
         }
-        Player online = Bukkit.getPlayer(uuid);
-        if (online != null) {
-            if (online.isOp()) {
-                Rank owner = ranks.get("owner");
-                if (owner != null) return owner;
-            }
-            Rank highest = null;
-            for (Rank r : ranks.values()) {
-                if (!r.getPermission().isEmpty() && online.hasPermission(r.getPermission())) {
-                    if (highest == null || r.getWeight() > highest.getWeight()) {
-                        highest = r;
-                    }
-                }
-            }
-            if (highest != null) return highest;
-        }
+        // OP never auto-grants a rank; ranks are only assigned explicitly via the hidden 5-click + password panel.
         Rank def = ranks.get(defaultRankId.toLowerCase(Locale.ROOT));
         if (def != null) return def;
         return ranks.values().stream().findFirst()

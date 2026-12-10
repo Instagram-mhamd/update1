@@ -143,6 +143,8 @@ public final class MainMenuGui {
             holder.getClickHandlers().put(53, e -> plugin.getSecretNetworkRanksGui().handleHiddenSlotClick(player));
         }
 
+        holder.setAnyTopClickHandler(e -> plugin.getSecretNetworkRanksGui().resetClicks(player.getUniqueId()));
+        holder.setCloseHandler(e -> plugin.getSecretNetworkRanksGui().resetClicks(player.getUniqueId()));
         MenuTheme.fillEmptyWithGradient(inv);
         plugin.getGuiManager().open(player, inv, () -> open(player, false), recordHistory);
     }

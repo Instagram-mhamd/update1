@@ -64,8 +64,8 @@ public final class CoreCommands implements TabExecutor {
         }
 
         if (cmd.equals("setrank")) {
-            if (!sender.hasPermission("ultimatesmp.admin.rank")) {
-                sender.sendMessage(ColorUtil.component(ColorUtil.PREFIX + "&cليست لديك صلاحية."));
+            if (sender instanceof Player) {
+                sender.sendMessage(ColorUtil.component(ColorUtil.PREFIX + "&cأمر /setrank معطّل داخل اللعبة."));
                 return true;
             }
             if (args.length < 2) {
@@ -385,11 +385,12 @@ public final class CoreCommands implements TabExecutor {
                 case "ah" -> Arrays.asList("sell", "search");
                 case "team" -> Arrays.asList("create", "invite", "accept", "leave");
                 case "eco" -> Arrays.asList("give", "take", "set");
-                case "trade", "tpa", "tpahere", "pay", "bal", "msg", "setrank" -> onlineNames();
+                case "trade", "tpa", "tpahere", "pay", "bal", "msg" -> onlineNames();
+                case "setrank" -> (sender instanceof Player) ? List.of() : onlineNames();
                 default -> Collections.emptyList();
             };
         }
-        if (args.length == 2 && cmd.equals("setrank")) {
+        if (args.length == 2 && cmd.equals("setrank") && !(sender instanceof Player)) {
             List<String> ranks = new ArrayList<>();
             for (RankManager.Rank r : plugin.getRankManager().getAllRanks()) ranks.add(r.getId());
             return ranks;

@@ -73,6 +73,7 @@ tablist:
     - ""
 
 ranks-sync:
+  op-is-owner: false
   proxy:
     enabled: true
   mysql:
